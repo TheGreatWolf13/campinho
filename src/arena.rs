@@ -186,8 +186,7 @@ impl Arena {
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + 0.5, colour),
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + text_height - 0.5, colour),
                 ]);
-                drop(stack);
-                buffer.finish()
+                stack.finish()
             };
             let uniforms = UniformProjView::new(proj_matrix, view_matrix);
             let mut draw_parameters = DrawParameters::default();
@@ -252,8 +251,7 @@ impl Arena {
                 VertexPos::new(0.0, 1.0),
                 VertexPos::new(1.0, 1.0),
             ]);
-            drop(stack);
-            buffer.finish()
+            stack.finish()
         };
         const LINE_WIDTH: f32 = 0.05;
         let instance_buffer = {
@@ -265,8 +263,7 @@ impl Arena {
             for y in y0..=y1 {
                 stack.push(InstanceLine::new([(x1 - x0) as f32, LINE_WIDTH], [x0 as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
-            drop(stack);
-            buffer.finish()
+            stack.finish()
         };
         frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
         if self.zoom_level < 4.0 {
@@ -279,8 +276,7 @@ impl Arena {
                         batch.render_text(&format!("{}", x), HorizontalAlignment::Left(x as f32 + 0.05), VerticalAlignment::Bottom(y as f32 + 0.7), 0.75, &mut stack, display);
                     }
                 }
-                drop(stack);
-                buffer.finish()
+                stack.finish()
             };
             batch.end_batch(frame, instance_buffer);
             let mut batch = font.render_in_batch(ColourU8(224, 166, 245, 255), proj_matrix, view_matrix);
@@ -292,8 +288,7 @@ impl Arena {
                         batch.render_text(&format!("{}", y), HorizontalAlignment::Right(x as f32 - 0.05), VerticalAlignment::Bottom(y as f32 + 0.1), 0.75, &mut stack, display);
                     }
                 }
-                drop(stack);
-                buffer.finish()
+                stack.finish()
             };
             batch.end_batch(frame, instance_buffer);
         }

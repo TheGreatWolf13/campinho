@@ -136,8 +136,7 @@ impl ColourWheelManager {
                 VertexPos::new(25.0, -25.0),
                 VertexPos::new(25.0, 25.0),
             ]);
-            drop(stack);
-            buffer.finish()
+            stack.finish()
         };
         let aspect_ratio = size.width as f32 / size.height as f32;
         let proj_matrix = ortho(

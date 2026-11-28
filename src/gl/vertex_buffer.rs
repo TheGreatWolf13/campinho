@@ -195,12 +195,6 @@ impl<'a, 'b, T: Vertex> WritableVertexBuffer<'a, 'b, T> {
             overflow: &mut self.inner.overflow,
         }
     }
-
-    pub fn finish(self) -> BufferMark<T> {
-        BufferMark {
-            _phantom: PhantomData,
-        }
-    }
 }
 
 impl<'a, 'b, T: Vertex> Drop for WritableVertexBuffer<'a, 'b, T> {

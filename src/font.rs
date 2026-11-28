@@ -65,8 +65,7 @@ impl FontSystem {
             let mut buffer = frame.instance_glyph_buffer();
             let mut stack = buffer.stack();
             batch.render_text(text, hor_align, ver_align, scale, &mut stack, display);
-            drop(stack);
-            buffer.finish()
+            stack.finish()
         };
         batch.end_batch(frame, instance_buffer);
     }
@@ -272,8 +271,7 @@ impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<
                 GlyphVertex::new(1.0, 1.0),
                 GlyphVertex::new(0.0, 1.0),
             ]);
-            drop(stack);
-            buffer.finish()
+            stack.finish()
         };
         frame.draw_indexed(
             &self.renderer.glyph_shader,
