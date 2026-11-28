@@ -1,11 +1,12 @@
-﻿use crate::colour::{ColourHex, ColourU8};
+﻿use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
-use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewThickness};
+use crate::gl::shader::{ShaderManager, UniformProjView};
+use crate::gl::vertex_buffer::InstanceLine;
 use crate::{if_else, Frame, VertexPosColour};
 use ab_glyph::{point, Rect};
 use cgmath::{ortho, Matrix4, Point3, Vector2, Vector3};
 use glium::index::NoIndices;
-use glium::index::PrimitiveType::{LinesList, TrianglesList};
+use glium::index::PrimitiveType::{TriangleStrip, TrianglesList};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::keyboard::KeyCode;
 use glium::{Blend, DrawParameters};
@@ -145,7 +146,7 @@ impl Arena {
     pub(super) fn render(&mut self, frame: &mut Frame, shaders: &ShaderManager, font: &mut FontSystem, size: PhysicalSize<u32>) {
         let aspect_ratio = size.width as f32 / size.height as f32;
         frame.clear_colour(ColourU8(25, 25, 25, 255));
-        self.draw_grid(frame, font, shaders, aspect_ratio);
+        self.draw_grid(frame, font, shaders, size);
         self.draw_ui(frame, font, shaders, aspect_ratio);
     }
 
@@ -215,7 +216,8 @@ impl Arena {
         }
     }
 
-    fn draw_grid(&mut self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
+    fn draw_grid(&mut self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, size: PhysicalSize<u32>) {
+        let aspect_ratio = size.width as f32 / size.height as f32;
         let view_range = 8.0 * self.zoom_level;
         let proj_matrix = ortho(
             -aspect_ratio * view_range,
@@ -229,7 +231,7 @@ impl Arena {
         let target = Point3::new(self.x, self.y, 0.0);
         let up = Vector3::unit_y();
         let view_matrix = Matrix4::look_at_rh(eye, target, up);
-        let uniforms = UniformProjViewThickness::new(proj_matrix, view_matrix, 1.0);
+        let uniforms = UniformProjView::new(proj_matrix, view_matrix);
         let frustum = self.frustum.unwrap_or_else(|| Frustum::new(self.x, self.y, view_range * aspect_ratio, view_range));
         if let FrustumHolder::ShouldCapture = self.frustum {
             self.frustum = FrustumHolder::Captured(frustum);
@@ -242,16 +244,26 @@ impl Arena {
         {
             let mut buffer = frame.vertex_pos_colour_buffer();
             let mut stack = buffer.stack();
+            stack.push_quad([
+                VertexPosColour::new(1.0, 0.0, ColourU8::WHITE),
+                VertexPosColour::new(0.0, 0.0, ColourU8::WHITE),
+                VertexPosColour::new(0.0, 1.0, ColourU8::WHITE),
+                VertexPosColour::new(1.0, 1.0, ColourU8::WHITE),
+            ]);
+        }
+        {
+            const LINE_WIDTH: f32 = 0.05;
+            let mut buffer = frame.instance_line_buffer();
+            let mut stack = buffer.stack();
             for x in x0..=x1 {
-                stack.push(Self::grid_vertex(x as f32, y0 as f32));
-                stack.push(Self::grid_vertex(x as f32, y1 as f32));
+                stack.push(InstanceLine::new([LINE_WIDTH, (y1 - y0) as f32], [x as f32 - LINE_WIDTH / 2.0, y0 as f32 - LINE_WIDTH / 2.0]));
             }
             for y in y0..=y1 {
-                stack.push(Self::grid_vertex(x0 as f32, y as f32));
-                stack.push(Self::grid_vertex(x1 as f32, y as f32));
+                stack.push(InstanceLine::new([(x1 - x0) as f32, LINE_WIDTH], [x0 as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0]));
             }
         }
-        frame.draw(shaders.line(), NoIndices(LinesList), &uniforms, &DrawParameters::default());
+
+        frame.draw_indexed(shaders.line(), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
         if self.zoom_level <= 4.0 {
             let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), proj_matrix, view_matrix);
             {
@@ -275,13 +287,6 @@ impl Arena {
                 }
             }
             batch.end_batch(frame);
-        }
-    }
-
-    fn grid_vertex(x: f32, y: f32) -> VertexPosColour {
-        VertexPosColour {
-            pos: [x, y, 0.0],
-            colour: [1.0, 1.0, 1.0, 1.0],
         }
     }
 }

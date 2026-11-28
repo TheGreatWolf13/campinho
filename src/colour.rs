@@ -11,6 +11,8 @@ use glium::winit::dpi::PhysicalSize;
 use glium::{uniform, Display, DrawParameters};
 
 pub trait Colour: Copy {
+    const WHITE: Self;
+
     fn r(&self) -> f32;
 
     fn g(&self) -> f32;
@@ -28,6 +30,8 @@ pub trait Colour: Copy {
 pub struct ColourU8(pub u8, pub u8, pub u8, pub u8);
 
 impl Colour for ColourU8 {
+    const WHITE: Self = ColourU8(255, 255, 255, 255);
+
     fn r(&self) -> f32 {
         self.0 as f32 / 255.0
     }
@@ -49,6 +53,8 @@ impl Colour for ColourU8 {
 pub struct ColourHex(pub u32);
 
 impl Colour for ColourHex {
+    const WHITE: Self = ColourHex(0xFFFF_FFFF);
+
     fn r(&self) -> f32 {
         ((self.0 >> 16) & 0xFF) as f32 / 255.0
     }
@@ -114,7 +120,7 @@ impl ColourWheelManager {
                 color = vec4(rgb, 1.0);
             }
         "#;
-        let shader = Shader::new(&display, vs, None, fs);
+        let shader = Shader::new(&display, vs, fs);
         Self {
             shader
         }

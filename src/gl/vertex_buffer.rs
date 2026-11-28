@@ -55,9 +55,25 @@ pub struct VertexBorder {
     pub borders: [f32; 3],
 }
 
+#[derive(Copy, Clone)]
+pub struct InstanceLine {
+    pub scale: [f32; 2],
+    pub offset: [f32; 2],
+}
+
+impl InstanceLine {
+    pub fn new(scale: [f32; 2], offset: [f32; 2]) -> Self {
+        Self {
+            scale,
+            offset,
+        }
+    }
+}
+
 implement_vertex!(VertexPos, pos);
 implement_vertex!(VertexPosColour, pos, colour);
 implement_vertex!(VertexBorder, pos, fill_colour, border_colour, barycenter_basis, borders);
+implement_vertex!(InstanceLine, scale, offset);
 
 seq!(N in 0b000..=0b111 {
     #[derive(Copy, Clone, PartialEq, Eq, Debug)]

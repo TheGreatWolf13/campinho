@@ -1,6 +1,7 @@
 ﻿use crate::colour::Colour;
 use crate::font::GlyphVertex;
-use crate::gl::shader::Shader;
+use crate::gl::shader::{Shader, ShaderInstanced};
+use crate::gl::vertex_buffer::InstanceLine;
 use crate::gl::vertex_buffer::VertexPos;
 use crate::gl::vertex_buffer::{VertexBuffer, WritableVertexBuffer};
 use crate::seq_literal;
@@ -8,6 +9,7 @@ use crate::VertexPosColour;
 use glium::glutin::surface::WindowSurface;
 use glium::index::IndicesSource;
 use glium::uniforms::Uniforms;
+use glium::vertex::VertexBufferSlice;
 use glium::{Display, DrawParameters, Surface, Vertex};
 use std::mem::ManuallyDrop;
 
@@ -55,6 +57,18 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
         self.draw_calls += 1;
     }
 
+    #[allow(private_bounds)]
+    pub fn draw_indexed<'a, V: Vertex, I: Vertex, U: Uniforms>(&mut self, shader: &ShaderInstanced<V, I, U>, index_buffer: impl Into<IndicesSource<'a>>, uniforms: &U, draw_parameters: &DrawParameters<'_>)
+    where
+        BufferHolder: GetBuffer<V>,
+        BufferHolder: GetBuffer<I>,
+    {
+        let vertex_buffer: VertexBufferSlice<'_, V> = self.buffer_holder.get_buffer().slice();
+        let instance_buffer: VertexBufferSlice<'_, I> = self.buffer_holder.get_buffer().slice();
+        self.frame.draw((vertex_buffer, instance_buffer.per_instance().unwrap()), index_buffer, &shader.program, uniforms, draw_parameters).unwrap();
+        self.draw_calls += 1;
+    }
+
     pub fn display(&self) -> &'display Display<WindowSurface> {
         &self.display
     }
@@ -74,10 +88,10 @@ impl<'display, 'buffer> Drop for Frame<'display, 'buffer> {
 }
 
 trait GetBuffer<V: Vertex> {
-    fn get_buffer(&mut self) -> &mut VertexBuffer<V>;
+    fn get_buffer(&self) -> &VertexBuffer<V>;
 }
 
-seq_literal!(N in ("VertexPos", "VertexPosColour", "GlyphVertex") {
+seq_literal!(N in ("VertexPos", "VertexPosColour", "GlyphVertex", "InstanceLine") {
     struct BufferHolder {
         #(
             [<N:snake>]: VertexBuffer<[<N>]>,
@@ -96,8 +110,8 @@ seq_literal!(N in ("VertexPos", "VertexPosColour", "GlyphVertex") {
 
     #(
         impl GetBuffer<[<N>]> for BufferHolder {
-            fn get_buffer(&mut self) -> &mut VertexBuffer<[<N>]> {
-                &mut self.[<N:snake>]
+            fn get_buffer(&self) -> &VertexBuffer<[<N>]> {
+                &self.[<N:snake>]
             }
         }
     )*

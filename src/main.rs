@@ -13,6 +13,7 @@ use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
 use cgmath::{EuclideanSpace, Point2};
 use glium::backend::glutin::SimpleWindowBuilder;
+use glium::glutin::config::ConfigTemplateBuilder;
 use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
 use glium::winit::event::{KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
@@ -175,6 +176,7 @@ fn main() {
             })
         )
         .with_title("Campinho Eletrônico V0.1.0")
+        .with_config_template_builder(ConfigTemplateBuilder::new().with_multisampling(4).prefer_hardware_accelerated(Some(true)))
         .build(&event_loop);
     let mut campinho = Campinho::new(window, display);
     event_loop.run_app(&mut campinho).unwrap();
