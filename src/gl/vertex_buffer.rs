@@ -228,13 +228,10 @@ impl<'a, T: Vertex> WritableVertexBufferStack<'a, T> {
         }
     }
 
-    pub fn push_quad(&mut self, v: [T; 4]) {
-        self.push(v[0]);
-        self.push(v[1]);
-        self.push(v[3]);
-        self.push(v[3]);
-        self.push(v[1]);
-        self.push(v[2]);
+    pub fn push_many<const N: usize>(&mut self, v: [T; N]) {
+        for t in v {
+            self.push(t);
+        }
     }
 
     pub fn finish(self) -> BufferMark<T> {

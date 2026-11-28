@@ -88,45 +88,48 @@ impl FontSystem {
 
 impl FontRenderer {
     pub fn new(display: &Display<WindowSurface>) -> Self {
-        let vs = r#"
-            #version 140
+        let glyph_shader = {
+            let vs = r#"
+                #version 140
 
-            uniform mat4 proj;
-            uniform mat4 view;
+                uniform mat4 proj;
+                uniform mat4 view;
 
-            in vec2 pos;
-            in vec2 offset;
-            in vec2 scale;
-            in vec2 uv_scale;
-            in uint layer;
+                in vec2 pos;
+                in vec2 offset;
+                in vec2 scale;
+                in vec2 uv_scale;
+                in uint layer;
 
-            out vec2 v_uv;
-            flat out uint v_layer;
+                out vec2 v_uv;
+                flat out uint v_layer;
 
-            void main() {
-                v_uv = pos * uv_scale;
-                v_layer = layer;
-                vec2 transformed_pos = pos * scale + offset;
-                gl_Position = proj * view * vec4(transformed_pos, 0.0, 1.0);
-            }
-        "#;
-        let fs = r#"
-            #version 140
+                void main() {
+                    v_uv = pos * uv_scale;
+                    v_layer = layer;
+                    vec2 transformed_pos = pos * scale + offset;
+                    gl_Position = proj * view * vec4(transformed_pos, 0.0, 1.0);
+                }
+            "#;
+            let fs = r#"
+                #version 140
 
-            in vec2 v_uv;
-            flat in uint v_layer;
+                in vec2 v_uv;
+                flat in uint v_layer;
 
-            uniform sampler2DArray tex;
-            uniform vec4 colour;
+                uniform sampler2DArray tex;
+                uniform vec4 colour;
 
-            out vec4 frag_colour;
+                out vec4 frag_colour;
 
-            void main() {
-                frag_colour = vec4(colour.r, colour.g, colour.b, colour.a * texture(tex, vec3(v_uv, v_layer)).r);
-            }
-        "#;
+                void main() {
+                    frag_colour = vec4(colour.r, colour.g, colour.b, colour.a * texture(tex, vec3(v_uv, v_layer)).r);
+                }
+            "#;
+            ShaderInstanced::new(display, vs, fs)
+        };
         Self {
-            glyph_shader: ShaderInstanced::new(display, vs, fs),
+            glyph_shader,
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
             glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
         }
@@ -259,17 +262,20 @@ impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<
     }
 
     pub fn end_batch(self, frame: &mut Frame, instance_buffer: BufferMark<InstanceGlyph>) {
-        let mut draw_params = DrawParameters::default();
-        draw_params.blend = Blend::alpha_blending();
+        let draw_params = {
+            let mut params = DrawParameters::default();
+            params.blend = Blend::alpha_blending();
+            params
+        };
         let uniforms = GlyphUniform::new(self.proj, self.view, self.colour, self.atlas.sampler());
         let vertex_buffer = {
             let mut buffer = frame.glyph_vertex_buffer();
             let mut stack = buffer.stack();
-            stack.push_quad([
+            stack.push_many([
                 GlyphVertex::new(0.0, 0.0),
                 GlyphVertex::new(1.0, 0.0),
-                GlyphVertex::new(1.0, 1.0),
                 GlyphVertex::new(0.0, 1.0),
+                GlyphVertex::new(1.0, 1.0),
             ]);
             stack.finish()
         };

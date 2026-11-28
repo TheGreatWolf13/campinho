@@ -6,7 +6,7 @@ use crate::{if_else, Frame, VertexPosColour};
 use ab_glyph::{point, Rect};
 use cgmath::{ortho, Matrix4, Point3, Vector2, Vector3};
 use glium::index::NoIndices;
-use glium::index::PrimitiveType::{TriangleStrip, TrianglesList};
+use glium::index::PrimitiveType::TriangleStrip;
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::keyboard::KeyCode;
 use glium::{Blend, DrawParameters};
@@ -180,18 +180,18 @@ impl Arena {
                 let mut stack = buffer.stack();
                 let alpha = alpha as f32 / 255.0;
                 let colour = ColourU8(31, 31, 31, (191.0 * alpha) as u8);
-                stack.push_quad([
-                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + text_height - 0.5, colour),
-                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + 0.5, colour),
+                stack.push_many([
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + 0.5, colour),
+                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + 0.5, colour),
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + text_height - 0.5, colour),
+                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + text_height - 0.5, colour),
                 ]);
                 stack.finish()
             };
             let uniforms = UniformProjView::new(proj_matrix, view_matrix);
             let mut draw_parameters = DrawParameters::default();
             draw_parameters.blend = Blend::alpha_blending();
-            frame.draw(shaders.default(), vertex_buffer, NoIndices(TrianglesList), &uniforms, &draw_parameters);
+            frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &uniforms, &draw_parameters);
             font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(50.0 * aspect_ratio - 1.0), VerticalAlignment::Bottom(-49.0), 10.0, ColourU8(0, 255, 0, alpha), proj_matrix, view_matrix);
         }
         //Draw char creator
@@ -201,14 +201,14 @@ impl Arena {
             {
                 let mut buffer = frame.vertex_pos_colour_buffer();
                 let mut stack = buffer.stack();
-                stack.push_quad(
-                    [
-                        VertexPosColour::new(10.0, 10.0, fill_colour),
-                        VertexPosColour::new(-10.0, 0.0, fill_colour),
-                        VertexPosColour::new(-10.0, -10.0, fill_colour),
-                        VertexPosColour::new(10.0, 0.0, fill_colour),
-                    ],
-                );
+                // stack.push_quad(
+                //     [
+                //         VertexPosColour::new(10.0, 10.0, fill_colour),
+                //         VertexPosColour::new(-10.0, 0.0, fill_colour),
+                //         VertexPosColour::new(-10.0, -10.0, fill_colour),
+                //         VertexPosColour::new(10.0, 0.0, fill_colour),
+                //     ],
+                // );
             }
             let uniforms = UniformProjView::new(proj_matrix, view_matrix);
             let mut draw_parameters = DrawParameters::default();
@@ -245,9 +245,9 @@ impl Arena {
         let vertex_buffer = {
             let mut buffer = frame.vertex_pos_buffer();
             let mut stack = buffer.stack();
-            stack.push_quad([
-                VertexPos::new(1.0, 0.0),
+            stack.push_many([
                 VertexPos::new(0.0, 0.0),
+                VertexPos::new(1.0, 0.0),
                 VertexPos::new(0.0, 1.0),
                 VertexPos::new(1.0, 1.0),
             ]);
@@ -266,7 +266,7 @@ impl Arena {
             stack.finish()
         };
         frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
-        if self.zoom_level < 4.0 {
+        if self.zoom_level <= 4.0 {
             let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), proj_matrix, view_matrix);
             let instance_buffer = {
                 let mut buffer = frame.instance_glyph_buffer();

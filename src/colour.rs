@@ -5,7 +5,7 @@ use crate::impl_uniforms;
 use cgmath::{ortho, Matrix4, Point3, Vector3};
 use glium::glutin::surface::WindowSurface;
 use glium::index::NoIndices;
-use glium::index::PrimitiveType::TrianglesList;
+use glium::index::PrimitiveType::TriangleStrip;
 use glium::uniforms::EmptyUniforms;
 use glium::winit::dpi::PhysicalSize;
 use glium::{uniform, Display, DrawParameters};
@@ -78,49 +78,51 @@ pub struct ColourWheelManager {
 
 impl ColourWheelManager {
     pub fn new(display: &Display<WindowSurface>) -> Self {
-        let vs = r#"
-            #version 330
+        let shader = {
+            let vs = r#"
+                #version 330
 
-            in vec3 pos;
-            out vec2 v_pos;
+                in vec3 pos;
+                out vec2 v_pos;
 
-            uniform mat4 proj;
-            uniform mat4 view;
+                uniform mat4 proj;
+                uniform mat4 view;
 
-            void main() {
-               gl_Position = proj * view * vec4(pos, 1.0);
-                v_pos = pos.xy;
-            }
-        "#;
-        let fs = r#"
-            #version 330
-
-            in vec2 v_pos;
-            out vec4 color;
-
-            uniform vec2 centre;
-            uniform float radius;
-            uniform float value;
-
-            vec3 hsv2rgb(vec3 c) {
-                vec4 k = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-                vec3 p = abs(fract(c.xxx + k.xyz) * 6.0 - k.www);
-                return c.z * mix(k.xxx, clamp(p - k.xxx, 0.0, 1.0), c.y);
-            }
-
-            void main() {
-                vec2 deltas = v_pos - centre;
-                float dist_sqr = deltas.x * deltas.x + deltas.y * deltas.y;
-                if (dist_sqr > radius * radius) {
-                    discard;
+                void main() {
+                   gl_Position = proj * view * vec4(pos, 1.0);
+                    v_pos = pos.xy;
                 }
-                float hue = atan(deltas.y, -deltas.x) / (2 * 3.141592653589);
-                float sat = sqrt(dist_sqr) / radius;
-                vec3 rgb = hsv2rgb(vec3(hue, sat, value));
-                color = vec4(rgb, 1.0);
-            }
-        "#;
-        let shader = Shader::new(&display, vs, fs);
+            "#;
+            let fs = r#"
+                #version 330
+
+                in vec2 v_pos;
+                out vec4 color;
+
+                uniform vec2 centre;
+                uniform float radius;
+                uniform float value;
+
+                vec3 hsv2rgb(vec3 c) {
+                    vec4 k = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+                    vec3 p = abs(fract(c.xxx + k.xyz) * 6.0 - k.www);
+                    return c.z * mix(k.xxx, clamp(p - k.xxx, 0.0, 1.0), c.y);
+                }
+
+                void main() {
+                    vec2 deltas = v_pos - centre;
+                    float dist_sqr = deltas.x * deltas.x + deltas.y * deltas.y;
+                    if (dist_sqr > radius * radius) {
+                        discard;
+                    }
+                    float hue = atan(deltas.y, -deltas.x) / (2 * 3.141592653589);
+                    float sat = sqrt(dist_sqr) / radius;
+                    vec3 rgb = hsv2rgb(vec3(hue, sat, value));
+                    color = vec4(rgb, 1.0);
+                }
+            "#;
+            Shader::new(&display, vs, fs)
+        };
         Self {
             shader
         }
@@ -130,29 +132,33 @@ impl ColourWheelManager {
         let vertex_buffer = {
             let mut buffer = frame.vertex_pos_buffer();
             let mut stack = buffer.stack();
-            stack.push_quad([
-                VertexPos::new(-25.0, 25.0),
+            stack.push_many([
                 VertexPos::new(-25.0, -25.0),
                 VertexPos::new(25.0, -25.0),
+                VertexPos::new(-25.0, 25.0),
                 VertexPos::new(25.0, 25.0),
             ]);
             stack.finish()
         };
-        let aspect_ratio = size.width as f32 / size.height as f32;
-        let proj_matrix = ortho(
-            -aspect_ratio * 50.0,
-            aspect_ratio * 50.0,
-            -50.0,
-            50.0,
-            100.0,
-            -100.0,
-        );
-        let eye = Point3::new(0.0, 0.0, 100.0);
-        let target = Point3::new(0.0, 0.0, 0.0);
-        let up = Vector3::unit_y();
-        let view_matrix = Matrix4::look_at_rh(eye, target, up);
+        let proj_matrix = {
+            let aspect_ratio = size.width as f32 / size.height as f32;
+            ortho(
+                -aspect_ratio * 50.0,
+                aspect_ratio * 50.0,
+                -50.0,
+                50.0,
+                100.0,
+                -100.0,
+            )
+        };
+        let view_matrix = {
+            let eye = Point3::new(0.0, 0.0, 100.0);
+            let target = Point3::new(0.0, 0.0, 0.0);
+            let up = Vector3::unit_y();
+            Matrix4::look_at_rh(eye, target, up)
+        };
         let uniforms = ColourWheelUniform::new(proj_matrix, view_matrix, [0.0, 0.0], 25.0, 1.0);
-        frame.draw(&self.shader, vertex_buffer, NoIndices(TrianglesList), &uniforms, &DrawParameters::default());
+        frame.draw(&self.shader, vertex_buffer, NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
     }
 }
 
