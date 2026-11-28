@@ -127,16 +127,18 @@ impl ColourWheelManager {
     }
 
     pub fn draw(&self, frame: &mut Frame, size: PhysicalSize<u32>) {
-        {
-            let mut writer = frame.vertex_pos_buffer();
-            let mut stack = writer.stack();
+        let vertex_buffer = {
+            let mut buffer = frame.vertex_pos_buffer();
+            let mut stack = buffer.stack();
             stack.push_quad([
                 VertexPos::new(-25.0, 25.0),
                 VertexPos::new(-25.0, -25.0),
                 VertexPos::new(25.0, -25.0),
                 VertexPos::new(25.0, 25.0),
             ]);
-        }
+            drop(stack);
+            buffer.finish()
+        };
         let aspect_ratio = size.width as f32 / size.height as f32;
         let proj_matrix = ortho(
             -aspect_ratio * 50.0,
@@ -151,7 +153,7 @@ impl ColourWheelManager {
         let up = Vector3::unit_y();
         let view_matrix = Matrix4::look_at_rh(eye, target, up);
         let uniforms = ColourWheelUniform::new(proj_matrix, view_matrix, [0.0, 0.0], 25.0, 1.0);
-        frame.draw(&self.shader, NoIndices(TrianglesList), &uniforms, &DrawParameters::default());
+        frame.draw(&self.shader, vertex_buffer, NoIndices(TrianglesList), &uniforms, &DrawParameters::default());
     }
 }
 

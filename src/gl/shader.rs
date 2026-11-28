@@ -1,4 +1,4 @@
-﻿use crate::gl::vertex_buffer::{InstanceLine, VertexPosColour};
+﻿use crate::gl::vertex_buffer::{InstanceLine, VertexPos, VertexPosColour};
 use crate::impl_uniforms;
 use glium::glutin::surface::WindowSurface;
 use glium::uniforms::{EmptyUniforms, Uniforms, UniformsStorage};
@@ -6,7 +6,7 @@ use glium::{uniform, Display, Program, Vertex};
 use std::marker::PhantomData;
 
 pub struct ShaderManager {
-    line_shader: ShaderInstanced<VertexPosColour, InstanceLine, UniformProjView>,
+    line_shader: ShaderInstanced<VertexPos, InstanceLine, UniformProjView>,
     default_shader: Shader<VertexPosColour, UniformProjView>,
 }
 
@@ -82,7 +82,7 @@ impl ShaderManager {
         &self.default_shader
     }
 
-    pub fn line(&self) -> &ShaderInstanced<VertexPosColour, InstanceLine, UniformProjView> {
+    pub fn line(&self) -> &ShaderInstanced<VertexPos, InstanceLine, UniformProjView> {
         &self.line_shader
     }
 }

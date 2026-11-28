@@ -1,7 +1,7 @@
 ﻿use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
-use crate::gl::vertex_buffer::InstanceLine;
+use crate::gl::vertex_buffer::{InstanceLine, VertexPos};
 use crate::{if_else, Frame, VertexPosColour};
 use ab_glyph::{point, Rect};
 use cgmath::{ortho, Matrix4, Point3, Vector2, Vector3};
@@ -175,7 +175,7 @@ impl Arena {
                 (self.zoom_timer.as_secs_f32() * 255.0) as u8
             };
             let (text_width, text_height) = font.width_and_height(&zoom_level_text, 10.0, display);
-            {
+            let vertex_buffer = {
                 let mut buffer = frame.vertex_pos_colour_buffer();
                 let mut stack = buffer.stack();
                 let alpha = alpha as f32 / 255.0;
@@ -186,11 +186,13 @@ impl Arena {
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + 0.5, colour),
                     VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + text_height - 0.5, colour),
                 ]);
-            }
+                drop(stack);
+                buffer.finish()
+            };
             let uniforms = UniformProjView::new(proj_matrix, view_matrix);
             let mut draw_parameters = DrawParameters::default();
             draw_parameters.blend = Blend::alpha_blending();
-            frame.draw(shaders.default(), NoIndices(TrianglesList), &uniforms, &draw_parameters);
+            frame.draw(shaders.default(), vertex_buffer, NoIndices(TrianglesList), &uniforms, &draw_parameters);
             font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(50.0 * aspect_ratio - 1.0), VerticalAlignment::Bottom(-49.0), 10.0, ColourU8(0, 255, 0, alpha), proj_matrix, view_matrix);
         }
         //Draw char creator
@@ -241,52 +243,59 @@ impl Arena {
         let y0 = frustum.get_y0() as i32 - 1;
         let y1 = frustum.get_y1() as i32 + 1;
         let display = frame.display();
-        {
-            let mut buffer = frame.vertex_pos_colour_buffer();
+        let vertex_buffer = {
+            let mut buffer = frame.vertex_pos_buffer();
             let mut stack = buffer.stack();
             stack.push_quad([
-                VertexPosColour::new(1.0, 0.0, ColourU8::WHITE),
-                VertexPosColour::new(0.0, 0.0, ColourU8::WHITE),
-                VertexPosColour::new(0.0, 1.0, ColourU8::WHITE),
-                VertexPosColour::new(1.0, 1.0, ColourU8::WHITE),
+                VertexPos::new(1.0, 0.0),
+                VertexPos::new(0.0, 0.0),
+                VertexPos::new(0.0, 1.0),
+                VertexPos::new(1.0, 1.0),
             ]);
-        }
-        {
-            const LINE_WIDTH: f32 = 0.05;
+            drop(stack);
+            buffer.finish()
+        };
+        const LINE_WIDTH: f32 = 0.05;
+        let instance_buffer = {
             let mut buffer = frame.instance_line_buffer();
             let mut stack = buffer.stack();
             for x in x0..=x1 {
-                stack.push(InstanceLine::new([LINE_WIDTH, (y1 - y0) as f32], [x as f32 - LINE_WIDTH / 2.0, y0 as f32 - LINE_WIDTH / 2.0]));
+                stack.push(InstanceLine::new([LINE_WIDTH, (y1 - y0) as f32], [x as f32 - LINE_WIDTH / 2.0, y0 as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
             for y in y0..=y1 {
-                stack.push(InstanceLine::new([(x1 - x0) as f32, LINE_WIDTH], [x0 as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0]));
+                stack.push(InstanceLine::new([(x1 - x0) as f32, LINE_WIDTH], [x0 as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
-        }
-
-        frame.draw_indexed(shaders.line(), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
-        if self.zoom_level <= 4.0 {
+            drop(stack);
+            buffer.finish()
+        };
+        frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
+        if self.zoom_level < 4.0 {
             let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), proj_matrix, view_matrix);
-            {
-                let mut buffer = frame.glyph_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
                 for x in x0..x1 {
                     for y in y0..y1 {
                         batch.render_text(&format!("{}", x), HorizontalAlignment::Left(x as f32 + 0.05), VerticalAlignment::Bottom(y as f32 + 0.7), 0.75, &mut stack, display);
                     }
                 }
-            }
-            batch.end_batch(frame);
+                drop(stack);
+                buffer.finish()
+            };
+            batch.end_batch(frame, instance_buffer);
             let mut batch = font.render_in_batch(ColourU8(224, 166, 245, 255), proj_matrix, view_matrix);
-            {
-                let mut buffer = frame.glyph_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
                 for x in (x0 + 1)..(x1 + 1) {
                     for y in y0..y1 {
                         batch.render_text(&format!("{}", y), HorizontalAlignment::Right(x as f32 - 0.05), VerticalAlignment::Bottom(y as f32 + 0.1), 0.75, &mut stack, display);
                     }
                 }
-            }
-            batch.end_batch(frame);
+                drop(stack);
+                buffer.finish()
+            };
+            batch.end_batch(frame, instance_buffer);
         }
     }
 }

@@ -1,8 +1,8 @@
 ﻿use crate::atlas::TextureAtlas;
 use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
-use crate::gl::shader::Shader;
-use crate::gl::vertex_buffer::WritableVertexBufferStack;
+use crate::gl::shader::ShaderInstanced;
+use crate::gl::vertex_buffer::{BufferMark, WritableVertexBufferStack};
 use crate::{impl_uniforms, Frame};
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, PxScaleFont, Rect, ScaleFont};
 use glium::glutin::surface::WindowSurface;
@@ -23,7 +23,7 @@ pub struct FontSystem {
 }
 
 struct FontRenderer {
-    glyph_shader: Shader<GlyphVertex, GlyphUniform<'static>>,
+    glyph_shader: ShaderInstanced<GlyphVertex, InstanceGlyph, GlyphUniform<'static>>,
     font: PxScaleFont<FontVec>,
     glyph_ids_and_advances: HashMap<u32, (GlyphId, f32), BuildNoHashHasher<u32>>,
 }
@@ -61,12 +61,14 @@ impl FontSystem {
     pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
         let display = frame.display();
         let mut batch = self.render_in_batch(colour, proj, view);
-        {
-            let mut writer = frame.glyph_vertex_buffer();
-            let mut stack = writer.stack();
+        let instance_buffer = {
+            let mut buffer = frame.instance_glyph_buffer();
+            let mut stack = buffer.stack();
             batch.render_text(text, hor_align, ver_align, scale, &mut stack, display);
-        }
-        batch.end_batch(frame);
+            drop(stack);
+            buffer.finish()
+        };
+        batch.end_batch(frame, instance_buffer);
     }
 
     pub fn render_in_batch<C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>>(&'_ mut self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
@@ -90,20 +92,23 @@ impl FontRenderer {
         let vs = r#"
             #version 140
 
-            in vec2 pos;
-            in vec2 uv;
-            in uint layer;
-
             uniform mat4 proj;
             uniform mat4 view;
+
+            in vec2 pos;
+            in vec2 offset;
+            in vec2 scale;
+            in vec2 uv_scale;
+            in uint layer;
 
             out vec2 v_uv;
             flat out uint v_layer;
 
             void main() {
-                v_uv = uv;
+                v_uv = pos * uv_scale;
                 v_layer = layer;
-                gl_Position = proj * view * vec4(pos, 0.0, 1.0);
+                vec2 transformed_pos = pos * scale + offset;
+                gl_Position = proj * view * vec4(transformed_pos, 0.0, 1.0);
             }
         "#;
         let fs = r#"
@@ -122,7 +127,7 @@ impl FontRenderer {
             }
         "#;
         Self {
-            glyph_shader: Shader::new(display, vs, fs),
+            glyph_shader: ShaderInstanced::new(display, vs, fs),
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
             glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
         }
@@ -176,7 +181,7 @@ impl FontRenderer {
         (x_spam, y_spam)
     }
 
-    fn render_text(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<GlyphVertex>, glyphs: &mut Vec<Option<BakedGlyph>>, atlas: &mut TextureAtlas, display: &Display<WindowSurface>) {
+    fn render_text(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<InstanceGlyph>, glyphs: &mut Vec<Option<BakedGlyph>>, atlas: &mut TextureAtlas, display: &Display<WindowSurface>) {
         let x_span = self.bake_glyphs(text, glyphs, atlas, display);
         let scale = scale / SCALE / 2.0;
         let mut x = match hor_align {
@@ -197,12 +202,7 @@ impl FontRenderer {
                 {
                     let x_size = bounds.width() / atlas.width() as f32;
                     let y_size = bounds.height() / atlas.height() as f32;
-                    stack.push(GlyphVertex::new(x + bounds.min.x * scale, y - bounds.min.y * scale, 0.0, 0.0, *layer));
-                    stack.push(GlyphVertex::new(x + bounds.max.x * scale, y - bounds.min.y * scale, x_size, 0.0, *layer));
-                    stack.push(GlyphVertex::new(x + bounds.max.x * scale, y - bounds.max.y * scale, x_size, y_size, *layer));
-                    stack.push(GlyphVertex::new(x + bounds.min.x * scale, y - bounds.min.y * scale, 0.0, 0.0, *layer));
-                    stack.push(GlyphVertex::new(x + bounds.max.x * scale, y - bounds.max.y * scale, x_size, y_size, *layer));
-                    stack.push(GlyphVertex::new(x + bounds.min.x * scale, y - bounds.max.y * scale, 0.0, y_size, *layer));
+                    stack.push(InstanceGlyph::new([x + bounds.min.x * scale, y - bounds.min.y * scale], [bounds.width() * scale, -bounds.height() * scale], [x_size, y_size], *layer));
                 }
             }
             x += advance * scale;
@@ -213,21 +213,37 @@ impl FontRenderer {
 #[derive(Clone, Copy)]
 pub struct GlyphVertex {
     pos: [f32; 2],
-    uv: [f32; 2],
-    layer: u32,
 }
 
 impl GlyphVertex {
-    fn new(x: f32, y: f32, u: f32, v: f32, layer: u32) -> Self {
+    fn new(x: f32, y: f32) -> Self {
         GlyphVertex {
             pos: [x, y],
-            uv: [u, v],
-            layer,
         }
     }
 }
 
-implement_vertex!(GlyphVertex, pos, uv, layer);
+#[derive(Copy, Clone)]
+pub struct InstanceGlyph {
+    layer: u32,
+    uv_scale: [f32; 2],
+    scale: [f32; 2],
+    offset: [f32; 2],
+}
+
+impl InstanceGlyph {
+    fn new(offset: [f32; 2], scale: [f32; 2], uv_scale: [f32; 2], layer: u32) -> Self {
+        Self {
+            layer,
+            uv_scale,
+            scale,
+            offset,
+        }
+    }
+}
+
+implement_vertex!(GlyphVertex, pos);
+implement_vertex!(InstanceGlyph, uv_scale, scale, offset, layer);
 
 pub struct FontRenderBatch<'font_system, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>> {
     renderer: &'font_system mut FontRenderer,
@@ -239,17 +255,30 @@ pub struct FontRenderBatch<'font_system, C: Colour, P: Into<[[f32; 4]; 4]>, V: I
 }
 
 impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>> FontRenderBatch<'font_system, C, P, V> {
-    pub fn render_text(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<GlyphVertex>, display: &Display<WindowSurface>) {
+    pub fn render_text(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<InstanceGlyph>, display: &Display<WindowSurface>) {
         self.renderer.render_text(text, hor_align, ver_align, scale, stack, &mut self.glyphs, &mut self.atlas, display);
     }
 
-    pub fn end_batch(self, frame: &mut Frame) {
+    pub fn end_batch(self, frame: &mut Frame, instance_buffer: BufferMark<InstanceGlyph>) {
         let mut draw_params = DrawParameters::default();
         draw_params.blend = Blend::alpha_blending();
         let uniforms = GlyphUniform::new(self.proj, self.view, self.colour, self.atlas.sampler());
-        frame.draw(
+        let vertex_buffer = {
+            let mut buffer = frame.glyph_vertex_buffer();
+            let mut stack = buffer.stack();
+            stack.push_quad([
+                GlyphVertex::new(0.0, 0.0),
+                GlyphVertex::new(1.0, 0.0),
+                GlyphVertex::new(1.0, 1.0),
+                GlyphVertex::new(0.0, 1.0),
+            ]);
+            drop(stack);
+            buffer.finish()
+        };
+        frame.draw_indexed(
             &self.renderer.glyph_shader,
-            NoIndices(PrimitiveType::TrianglesList),
+            (vertex_buffer, instance_buffer),
+            NoIndices(PrimitiveType::TriangleStrip),
             &uniforms,
             &draw_params,
         );

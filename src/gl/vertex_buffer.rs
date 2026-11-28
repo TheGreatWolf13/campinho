@@ -5,6 +5,7 @@ use glium::vertex::{VertexBuffer as VB, VertexBufferSlice};
 use glium::{implement_vertex, Display, Vertex};
 use log::debug;
 use seq_macro::seq;
+use std::marker::PhantomData;
 use std::mem;
 
 const BARYCENTER_BASIS: [[f32; 2]; 3] = [
@@ -59,13 +60,15 @@ pub struct VertexBorder {
 pub struct InstanceLine {
     pub scale: [f32; 2],
     pub offset: [f32; 2],
+    pub colour: [f32; 4],
 }
 
 impl InstanceLine {
-    pub fn new(scale: [f32; 2], offset: [f32; 2]) -> Self {
+    pub fn new(scale: [f32; 2], offset: [f32; 2], colour: impl Colour) -> Self {
         Self {
             scale,
             offset,
+            colour: colour.as_array(),
         }
     }
 }
@@ -73,7 +76,7 @@ impl InstanceLine {
 implement_vertex!(VertexPos, pos);
 implement_vertex!(VertexPosColour, pos, colour);
 implement_vertex!(VertexBorder, pos, fill_colour, border_colour, barycenter_basis, borders);
-implement_vertex!(InstanceLine, scale, offset);
+implement_vertex!(InstanceLine, scale, offset, colour);
 
 seq!(N in 0b000..=0b111 {
     #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -135,6 +138,10 @@ impl BitSet4 {
     }
 }
 
+pub struct BufferMark<T: Vertex> {
+    _phantom: PhantomData<T>,
+}
+
 pub struct VertexBuffer<T: Vertex> {
     name: &'static str,
     inner: VB<T>,
@@ -188,6 +195,12 @@ impl<'a, 'b, T: Vertex> WritableVertexBuffer<'a, 'b, T> {
             overflow: &mut self.inner.overflow,
         }
     }
+
+    pub fn finish(self) -> BufferMark<T> {
+        BufferMark {
+            _phantom: PhantomData,
+        }
+    }
 }
 
 impl<'a, 'b, T: Vertex> Drop for WritableVertexBuffer<'a, 'b, T> {
@@ -228,6 +241,12 @@ impl<'a, T: Vertex> WritableVertexBufferStack<'a, T> {
         self.push(v[3]);
         self.push(v[1]);
         self.push(v[2]);
+    }
+
+    pub fn finish(self) -> BufferMark<T> {
+        BufferMark {
+            _phantom: PhantomData,
+        }
     }
 }
 
