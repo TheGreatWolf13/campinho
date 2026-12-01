@@ -3,6 +3,7 @@ mod atlas;
 pub mod colour;
 pub mod font;
 pub mod gl;
+pub mod screen;
 mod util;
 
 use crate::arena::Arena;

@@ -1,4 +1,5 @@
-﻿use crate::colour::{Colour, ColourHex, ColourU8};
+﻿use std::cell::Cell;
+use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
 use crate::gl::vertex_buffer::{InstanceLine, VertexPos};
@@ -22,7 +23,7 @@ pub(super) struct Arena {
     backward: bool,
     leftward: bool,
     rightward: bool,
-    frustum: FrustumHolder,
+    frustum: Cell<FrustumHolder>,
     zoom_timer: Duration,
 }
 
@@ -82,17 +83,17 @@ impl Arena {
             backward: false,
             leftward: false,
             rightward: false,
-            frustum: FrustumHolder::None,
+            frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
         }
     }
 
     pub(super) fn toggle_capture_frustum(&mut self) {
-        if let FrustumHolder::None = self.frustum {
-            self.frustum = FrustumHolder::ShouldCapture;
+        if let FrustumHolder::None = self.frustum.get() {
+            self.frustum.set(FrustumHolder::ShouldCapture);
         } //
         else {
-            self.frustum = FrustumHolder::None;
+            self.frustum.set(FrustumHolder::None);
         }
     }
 
@@ -143,14 +144,14 @@ impl Arena {
         self.zoom_timer = self.zoom_timer.saturating_sub(dt);
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame, shaders: &ShaderManager, font: &mut FontSystem, size: PhysicalSize<u32>) {
+    pub(super) fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &mut FontSystem, size: PhysicalSize<u32>) {
         let aspect_ratio = size.width as f32 / size.height as f32;
         frame.clear_colour(ColourU8(25, 25, 25, 255));
         self.draw_grid(frame, font, shaders, size);
         self.draw_ui(frame, font, shaders, aspect_ratio);
     }
 
-    fn draw_ui(&mut self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
+    fn draw_ui(&self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
         let display = frame.display();
         let proj_matrix = ortho(
             -aspect_ratio * 50.0,
@@ -217,7 +218,7 @@ impl Arena {
         }
     }
 
-    fn draw_grid(&mut self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, size: PhysicalSize<u32>) {
+    fn draw_grid(&self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, size: PhysicalSize<u32>) {
         let aspect_ratio = size.width as f32 / size.height as f32;
         let view_range = 8.0 * self.zoom_level;
         let proj_matrix = ortho(
@@ -233,9 +234,9 @@ impl Arena {
         let up = Vector3::unit_y();
         let view_matrix = Matrix4::look_at_rh(eye, target, up);
         let uniforms = UniformProjView::new(proj_matrix, view_matrix);
-        let frustum = self.frustum.unwrap_or_else(|| Frustum::new(self.x, self.y, view_range * aspect_ratio, view_range));
-        if let FrustumHolder::ShouldCapture = self.frustum {
-            self.frustum = FrustumHolder::Captured(frustum);
+        let frustum = self.frustum.get().unwrap_or_else(|| Frustum::new(self.x, self.y, view_range * aspect_ratio, view_range));
+        if let FrustumHolder::ShouldCapture = self.frustum.get() {
+            self.frustum.set(FrustumHolder::Captured(frustum));
         }
         let x0 = frustum.get_x0() as i32 - 1;
         let x1 = frustum.get_x1() as i32 + 1;
