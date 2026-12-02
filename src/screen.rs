@@ -1,5 +1,5 @@
 ﻿use std::time::Duration;
-use glium::Rect;
+use cgmath::Point2;
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use crate::font::FontSystem;
@@ -11,19 +11,20 @@ pub trait Screen {
 
     fn set_visible(&mut self, visible: bool);
 
-    fn bounds(&self) -> Rect;
+    fn mouse_move_event(&mut self, pos: Point2<f32>, size: ScreenSize);
 
     fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction;
 
-    fn keyboard_event(&mut self, event: KeyEvent) -> InputAction;
-
     fn scroll_event(&mut self, delta: MouseScrollDelta) -> InputAction;
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize);
+    fn keyboard_event(&mut self, event: KeyEvent) -> InputAction;
 
     fn update(&mut self, dt: Duration);
+
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize);
 }
 
+#[derive(Copy, Clone)]
 pub struct ScreenSize(f32, f32);
 
 impl ScreenSize {

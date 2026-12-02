@@ -12,18 +12,18 @@ use crate::font::FontSystem;
 use crate::gl::frame::{Frame, FrameEngine};
 use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
-use cgmath::{EuclideanSpace, Point2};
+use cgmath::{Point2};
 use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
 use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
-use glium::winit::event::{KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use glium::winit::event::{   WindowEvent};
 use glium::winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::winit::window::{Icon, Window, WindowAttributes, WindowId};
 use glium::Display;
 use log::{debug, info};
 use std::time::{Duration, Instant};
+use crate::screen::Screen;
 
 struct Campinho {
     window: Window,
@@ -35,8 +35,6 @@ struct Campinho {
     accumulated_frame_time: Duration,
     font_system: FontSystem,
     draw_calls: u32,
-    middle_button_held: bool,
-    last_cursor_pos: Point2<f32>,
     frame_engine: FrameEngine,
     colour_wheel_manager: ColourWheelManager,
 }
@@ -64,36 +62,16 @@ impl ApplicationHandler for Campinho {
                 self.accumulated_frame_time += Instant::now() - current_time;
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                match delta {
-                    MouseScrollDelta::LineDelta(_, y) => self.scroll(y),
-                    MouseScrollDelta::PixelDelta(p) => self.scroll(p.y as f32),
-                }
+                self.arena.scroll_event(delta);
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                self.handle_key(event);
+                self.arena.keyboard_event(event);
             }
-            WindowEvent::CursorMoved { position, .. } => {
-                let position = Point2::new(position.x as f32, position.y as f32);
-                let delta = position - self.last_cursor_pos;
-                self.last_cursor_pos = position;
-                self.arena.mouse_moved(delta, self.middle_button_held, self.window.inner_size());
+            WindowEvent::CursorMoved { position: pos, .. } => {
+                self.arena.mouse_move_event(Point2::new(pos.x as f32, pos.y as f32), self.window.inner_size().into());
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                match button {
-                    MouseButton::Left => {}
-                    MouseButton::Right => {}
-                    MouseButton::Middle => {
-                        if state.is_pressed() {
-                            self.middle_button_held = true;
-                        } //
-                        else {
-                            self.middle_button_held = false;
-                        }
-                    }
-                    MouseButton::Back => {}
-                    MouseButton::Forward => {}
-                    MouseButton::Other(_) => {}
-                }
+                self.arena.click_event(button, state);
             }
             _ => (),
         }
@@ -112,31 +90,8 @@ impl Campinho {
             last_frame_time: Instant::now(),
             accumulated_frame_time: Duration::ZERO,
             draw_calls: 0,
-            middle_button_held: false,
-            last_cursor_pos: Point2::origin(),
             colour_wheel_manager: ColourWheelManager::new(&display),
             frame_engine: FrameEngine::new(display),
-        }
-    }
-
-    fn scroll(&mut self, delta: f32) {
-        self.arena.zoom(delta);
-    }
-
-    fn handle_key(&mut self, event: KeyEvent) {
-        match event.physical_key {
-            PhysicalKey::Code(k) => {
-                match k {
-                    KeyCode::KeyW | KeyCode::KeyS | KeyCode::KeyA | KeyCode::KeyD => self.arena.handle_keys(k, event.state.is_pressed()),
-                    KeyCode::F4 => {
-                        if event.state.is_pressed() {
-                            self.arena.toggle_capture_frustum();
-                        }
-                    }
-                    _ => (),
-                }
-            }
-            _ => {}
         }
     }
 
@@ -150,8 +105,7 @@ impl Campinho {
             self.draw_calls = 0;
         }
         let mut frame = self.frame_engine.start_frame();
-        let size = self.window.inner_size();
-        self.arena.render(&mut frame, &self.shader_manager, &mut self.font_system, size);
+        self.arena.render(&mut frame, &self.shader_manager, &mut self.font_system, self.window.inner_size().into());
         self.draw_calls += frame.draw_calls();
         self.fps += 1;
     }

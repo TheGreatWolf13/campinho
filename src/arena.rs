@@ -3,28 +3,140 @@ use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
 use crate::gl::vertex_buffer::{InstanceLine, VertexPos};
-use crate::{if_else, Frame, VertexPosColour};
+use crate::{if_else, make_bitfield, Frame, VertexPosColour};
 use ab_glyph::{point, Rect};
-use cgmath::{ortho, Matrix4, Point3, Vector2, Vector3};
+use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
-use glium::winit::dpi::PhysicalSize;
-use glium::winit::keyboard::KeyCode;
+use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::{Blend, DrawParameters};
 use std::time::Duration;
+use bitfield_struct::bitfield;
+use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
+use crate::screen::{InputAction, Screen, ScreenSize};
 
 pub(super) struct Arena {
     zoom_level: f32,
-    vx: f32,
-    vy: f32,
-    x: f32,
-    y: f32,
+    vel: Vector2<f32>,
+    pos: Point2<f32>,
+    frustum: Cell<FrustumHolder>,
+    zoom_timer: Duration,
+    flags: Flags,
+    last_cursor_pos: Point2<f32>,
+}
+
+#[bitfield(u8)]
+pub(super) struct Flags {
     forward: bool,
     backward: bool,
     leftward: bool,
     rightward: bool,
-    frustum: Cell<FrustumHolder>,
-    zoom_timer: Duration,
+    middle_mouse_pressed: bool,
+    #[bits(3)]
+    __: u8
+}
+
+make_bitfield!(Flags in Arena => flags);
+
+impl Screen for Arena {
+    fn is_visible(&self) -> bool {
+        true
+    }
+
+    fn set_visible(&mut self, _visible: bool) {
+
+    }
+
+    fn mouse_move_event(&mut self, pos: Point2<f32>, size: ScreenSize) {
+        let delta = pos - self.last_cursor_pos;
+        self.last_cursor_pos = pos;
+        if self.middle_mouse_pressed() {
+            let view_range = 16.0 * self.zoom_level;
+            let delta_x = delta.x / size.width();
+            let delta_y = delta.y / size.height();
+            self.pos.x -= delta_x * view_range * size.aspect_ratio();
+            self.pos.y += delta_y * view_range;
+        }
+    }
+
+    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction {
+        match button {
+            MouseButton::Middle => {
+                self.set_middle_mouse_pressed(state.is_pressed());
+                InputAction::Consume
+            }
+            _ => InputAction::Pass,
+        }
+    }
+
+    fn scroll_event(&mut self, delta: MouseScrollDelta) -> InputAction {
+        self.zoom_timer = Duration::from_secs(2);
+        let delta = match delta {
+            MouseScrollDelta::LineDelta(_, y) => y,
+            MouseScrollDelta::PixelDelta(p) => p.y as f32,
+        };
+        if delta < 0.0 {
+            self.zoom_level *= 2.0;
+            self.zoom_level = self.zoom_level.min(16.0);
+            InputAction::Consume
+        } //
+        else if delta > 0.0 {
+            self.zoom_level /= 2.0;
+            self.zoom_level = self.zoom_level.max(1.0 / 16.0);
+            InputAction::Consume
+        } //
+        else {
+            InputAction::Pass
+        }
+    }
+
+    fn keyboard_event(&mut self, event: KeyEvent) -> InputAction {
+        match event.physical_key {
+            PhysicalKey::Code(KeyCode::KeyW) => {
+                self.set_forward(event.state.is_pressed());
+                InputAction::Consume
+            },
+            PhysicalKey::Code(KeyCode::KeyA) => {
+                self.set_leftward(event.state.is_pressed());
+                InputAction::Consume
+            },
+            PhysicalKey::Code(KeyCode::KeyS) => {
+                self.set_backward(event.state.is_pressed());
+                InputAction::Consume
+            },
+            PhysicalKey::Code(KeyCode::KeyD) => {
+                self.set_rightward(event.state.is_pressed());
+                InputAction::Consume
+            },
+            PhysicalKey::Code(KeyCode::F4) => {
+                if let FrustumHolder::None = self.frustum.get() {
+                    self.frustum.set(FrustumHolder::ShouldCapture);
+                } //
+                else {
+                    self.frustum.set(FrustumHolder::None);
+                }
+                InputAction::Consume
+            }
+            _ => InputAction::Pass,
+        }
+    }
+
+    fn update(&mut self, dt: Duration) {
+        self.vel = Vector2::zero();
+        self.vel.x += if_else!(self.rightward() => 1.0 ; 0.0);
+        self.vel.x += if_else!(self.leftward() => -1.0 ; 0.0);
+        self.vel.y += if_else!(self.forward() => 1.0 ; 0.0);
+        self.vel.y += if_else!(self.backward() => -1.0 ; 0.0);
+        self.vel *= self.zoom_level * 8.0;
+        self.pos += self.vel * dt.as_secs_f32();
+        self.zoom_timer = self.zoom_timer.saturating_sub(dt);
+    }
+
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize) {
+        frame.clear_colour(ColourU8(25, 25, 25, 255));
+        self.draw_grid(frame, font, shaders, size);
+        self.draw_ui(frame, font, shaders, size.aspect_ratio());
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -74,84 +186,17 @@ impl Frustum {
 impl Arena {
     pub(super) fn new() -> Self {
         Self {
-            x: 0.0,
-            y: 0.0,
-            vx: 0.0,
-            vy: 0.0,
+            pos: Point2::origin(),
+            vel: Vector2::zero(),
             zoom_level: 1.0,
-            forward: false,
-            backward: false,
-            leftward: false,
-            rightward: false,
+            last_cursor_pos: Point2::origin(),
+            flags: Flags::new(),
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
         }
     }
 
-    pub(super) fn toggle_capture_frustum(&mut self) {
-        if let FrustumHolder::None = self.frustum.get() {
-            self.frustum.set(FrustumHolder::ShouldCapture);
-        } //
-        else {
-            self.frustum.set(FrustumHolder::None);
-        }
-    }
-
-    pub(super) fn mouse_moved(&mut self, delta: Vector2<f32>, middle_pressed: bool, size: PhysicalSize<u32>) {
-        if middle_pressed {
-            let view_range = 16.0 * self.zoom_level;
-            let aspect_ratio = size.width as f32 / size.height as f32;
-            let delta_x = delta.x / size.width as f32;
-            let delta_y = delta.y / size.height as f32;
-            self.x -= delta_x * view_range * aspect_ratio;
-            self.y += delta_y * view_range;
-        }
-    }
-
-    pub(super) fn handle_keys(&mut self, key: KeyCode, pressed: bool) {
-        match key {
-            KeyCode::KeyW => self.forward = pressed,
-            KeyCode::KeyA => self.leftward = pressed,
-            KeyCode::KeyS => self.backward = pressed,
-            KeyCode::KeyD => self.rightward = pressed,
-            _ => (),
-        }
-    }
-
-    pub(super) fn zoom(&mut self, delta: f32) {
-        self.zoom_timer = Duration::from_secs(2);
-        if delta < 0.0 {
-            self.zoom_level *= 2.0;
-            self.zoom_level = self.zoom_level.min(16.0);
-        } //
-        else if delta > 0.0 {
-            self.zoom_level /= 2.0;
-            self.zoom_level = self.zoom_level.max(1.0 / 16.0);
-        }
-    }
-
-    pub(super) fn update(&mut self, dt: Duration) {
-        self.vx = 0.0;
-        self.vy = 0.0;
-        self.vx += if_else!(self.rightward => 1.0 ; 0.0);
-        self.vx += if_else!(self.leftward => -1.0 ; 0.0);
-        self.vy += if_else!(self.forward => 1.0 ; 0.0);
-        self.vy += if_else!(self.backward => -1.0 ; 0.0);
-        self.vx *= self.zoom_level * 8.0;
-        self.vy *= self.zoom_level * 8.0;
-        self.x += self.vx * dt.as_secs_f32();
-        self.y += self.vy * dt.as_secs_f32();
-        self.zoom_timer = self.zoom_timer.saturating_sub(dt);
-    }
-
-    pub(super) fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &mut FontSystem, size: PhysicalSize<u32>) {
-        let aspect_ratio = size.width as f32 / size.height as f32;
-        frame.clear_colour(ColourU8(25, 25, 25, 255));
-        self.draw_grid(frame, font, shaders, size);
-        self.draw_ui(frame, font, shaders, aspect_ratio);
-    }
-
-    fn draw_ui(&self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
+    fn draw_ui(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
         let display = frame.display();
         let proj_matrix = ortho(
             -aspect_ratio * 50.0,
@@ -218,8 +263,8 @@ impl Arena {
         }
     }
 
-    fn draw_grid(&self, frame: &mut Frame, font: &mut FontSystem, shaders: &ShaderManager, size: PhysicalSize<u32>) {
-        let aspect_ratio = size.width as f32 / size.height as f32;
+    fn draw_grid(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
+        let aspect_ratio = size.aspect_ratio();
         let view_range = 8.0 * self.zoom_level;
         let proj_matrix = ortho(
             -aspect_ratio * view_range,
@@ -229,12 +274,12 @@ impl Arena {
             100.0,
             -100.0,
         );
-        let eye = Point3::new(self.x, self.y, 100.0);
-        let target = Point3::new(self.x, self.y, 0.0);
+        let eye = Point3::new(self.pos.x, self.pos.y, 100.0);
+        let target = Point3::new(self.pos.x, self.pos.y, 0.0);
         let up = Vector3::unit_y();
         let view_matrix = Matrix4::look_at_rh(eye, target, up);
         let uniforms = UniformProjView::new(proj_matrix, view_matrix);
-        let frustum = self.frustum.get().unwrap_or_else(|| Frustum::new(self.x, self.y, view_range * aspect_ratio, view_range));
+        let frustum = self.frustum.get().unwrap_or_else(|| Frustum::new(self.pos.x, self.pos.y, view_range * aspect_ratio, view_range));
         if let FrustumHolder::ShouldCapture = self.frustum.get() {
             self.frustum.set(FrustumHolder::Captured(frustum));
         }
