@@ -1,19 +1,19 @@
-﻿use std::cell::Cell;
-use crate::colour::{Colour, ColourHex, ColourU8};
+﻿use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
 use crate::gl::vertex_buffer::{InstanceLine, VertexPos};
+use crate::screen::{Component, InputAction, Screen, ScreenSize};
+use crate::util::Rect;
 use crate::{if_else, make_bitfield, Frame, VertexPosColour};
-use ab_glyph::{point, Rect};
+use bitfield_struct::bitfield;
 use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
+use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::{Blend, DrawParameters};
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
-use bitfield_struct::bitfield;
-use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
-use crate::screen::{InputAction, Screen, ScreenSize};
 
 pub(super) struct Arena {
     zoom_level: f32,
@@ -23,6 +23,7 @@ pub(super) struct Arena {
     zoom_timer: Duration,
     flags: Flags,
     last_cursor_pos: Point2<f32>,
+    components: Vec<Box<RefCell<dyn Component<Parent = Arena>>>>,
 }
 
 #[bitfield(u8)]
@@ -33,7 +34,7 @@ pub(super) struct Flags {
     rightward: bool,
     middle_mouse_pressed: bool,
     #[bits(3)]
-    __: u8
+    __: u8,
 }
 
 make_bitfield!(Flags in Arena => flags);
@@ -43,9 +44,7 @@ impl Screen for Arena {
         true
     }
 
-    fn set_visible(&mut self, _visible: bool) {
-
-    }
+    fn set_visible(&mut self, _visible: bool) {}
 
     fn mouse_move_event(&mut self, pos: Point2<f32>, size: ScreenSize) {
         let delta = pos - self.last_cursor_pos;
@@ -95,20 +94,21 @@ impl Screen for Arena {
             PhysicalKey::Code(KeyCode::KeyW) => {
                 self.set_forward(event.state.is_pressed());
                 InputAction::Consume
-            },
+            }
             PhysicalKey::Code(KeyCode::KeyA) => {
                 self.set_leftward(event.state.is_pressed());
                 InputAction::Consume
-            },
+            }
             PhysicalKey::Code(KeyCode::KeyS) => {
                 self.set_backward(event.state.is_pressed());
                 InputAction::Consume
-            },
+            }
             PhysicalKey::Code(KeyCode::KeyD) => {
                 self.set_rightward(event.state.is_pressed());
                 InputAction::Consume
-            },
-            PhysicalKey::Code(KeyCode::F4) => {
+            }
+            #[cfg(debug_assertions)]
+            PhysicalKey::Code(KeyCode::F4) if event.state.is_pressed() => {
                 if let FrustumHolder::None = self.frustum.get() {
                     self.frustum.set(FrustumHolder::ShouldCapture);
                 } //
@@ -121,7 +121,7 @@ impl Screen for Arena {
         }
     }
 
-    fn update(&mut self, dt: Duration) {
+    fn update(&mut self, dt: Duration, size: ScreenSize) {
         self.vel = Vector2::zero();
         self.vel.x += if_else!(self.rightward() => 1.0 ; 0.0);
         self.vel.x += if_else!(self.leftward() => -1.0 ; 0.0);
@@ -130,56 +130,31 @@ impl Screen for Arena {
         self.vel *= self.zoom_level * 8.0;
         self.pos += self.vel * dt.as_secs_f32();
         self.zoom_timer = self.zoom_timer.saturating_sub(dt);
+        for c in &self.components {
+            c.borrow_mut().update(dt, &self, size);
+        }
     }
 
     fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize) {
         frame.clear_colour(ColourU8(25, 25, 25, 255));
         self.draw_grid(frame, font, shaders, size);
-        self.draw_ui(frame, font, shaders, size.aspect_ratio());
+        self.draw_ui(frame, font, shaders, size);
     }
 }
-
-#[derive(Copy, Clone)]
-struct Frustum(Rect);
 
 #[derive(Copy, Clone)]
 enum FrustumHolder {
     None,
     ShouldCapture,
-    Captured(Frustum),
+    Captured(Rect),
 }
 
 impl FrustumHolder {
-    fn unwrap_or_else(self, f: impl FnOnce() -> Frustum) -> Frustum {
+    fn unwrap_or_else(self, f: impl FnOnce() -> Rect) -> Rect {
         match self {
             FrustumHolder::None | FrustumHolder::ShouldCapture => f(),
             FrustumHolder::Captured(frustum) => frustum,
         }
-    }
-}
-
-impl Frustum {
-    fn new(x: f32, y: f32, half_dx: f32, half_dy: f32) -> Self {
-        Self(Rect {
-            min: point(x - half_dx, y - half_dy),
-            max: point(x + half_dx, y + half_dy),
-        })
-    }
-
-    fn get_x0(&self) -> f32 {
-        self.0.min.x
-    }
-
-    fn get_y0(&self) -> f32 {
-        self.0.min.y
-    }
-
-    fn get_x1(&self) -> f32 {
-        self.0.max.x
-    }
-
-    fn get_y1(&self) -> f32 {
-        self.0.max.y
     }
 }
 
@@ -193,16 +168,21 @@ impl Arena {
             flags: Flags::new(),
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
+            components: vec![
+                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), (10.0, 10.0), Duration::from_secs(1))))
+            ],
         }
     }
 
-    fn draw_ui(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, aspect_ratio: f32) {
+    fn draw_ui(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
         let display = frame.display();
+        const HEIGHT: f32 = 100.0;
+        let width = HEIGHT * size.aspect_ratio();
         let proj_matrix = ortho(
-            -aspect_ratio * 50.0,
-            aspect_ratio * 50.0,
-            -50.0,
-            50.0,
+            0.0,
+            width,
+            0.0,
+            HEIGHT,
             100.0,
             -100.0,
         );
@@ -227,10 +207,10 @@ impl Arena {
                 let alpha = alpha as f32 / 255.0;
                 let colour = ColourU8(31, 31, 31, (191.0 * alpha) as u8);
                 stack.push_many([
-                    VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + 0.5, colour),
-                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + 0.5, colour),
-                    VertexPosColour::new(50.0 * aspect_ratio - text_width - 1.5, -50.0 + text_height - 0.5, colour),
-                    VertexPosColour::new(50.0 * aspect_ratio - 0.5, -50.0 + text_height - 0.5, colour),
+                    VertexPosColour::new((width - text_width - 1.5, 0.5), colour),
+                    VertexPosColour::new((width - 0.5, 0.5), colour),
+                    VertexPosColour::new((width - text_width - 1.5, text_height - 0.5), colour),
+                    VertexPosColour::new((width - 0.5, text_height - 0.5), colour),
                 ]);
                 stack.finish()
             };
@@ -238,7 +218,7 @@ impl Arena {
             let mut draw_parameters = DrawParameters::default();
             draw_parameters.blend = Blend::alpha_blending();
             frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &uniforms, &draw_parameters);
-            font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(50.0 * aspect_ratio - 1.0), VerticalAlignment::Bottom(-49.0), 10.0, ColourU8(0, 255, 0, alpha), proj_matrix, view_matrix);
+            font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(width - 1.0), VerticalAlignment::Bottom(1.0), 10.0, ColourU8(0, 255, 0, alpha), proj_matrix, view_matrix);
         }
         //Draw char creator
         {
@@ -261,6 +241,12 @@ impl Arena {
             draw_parameters.blend = Blend::alpha_blending();
             // frame.draw(shaders.default(), &self.vertex_buffer_pos_colour, NoIndices(TrianglesList), &uniforms, &draw_parameters);
         }
+        for c in &self.components {
+            let c = c.borrow();
+            if c.is_visible() {
+                c.render(frame, shaders, font, size, proj_matrix, view_matrix);
+            }
+        }
     }
 
     fn draw_grid(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
@@ -279,14 +265,12 @@ impl Arena {
         let up = Vector3::unit_y();
         let view_matrix = Matrix4::look_at_rh(eye, target, up);
         let uniforms = UniformProjView::new(proj_matrix, view_matrix);
-        let frustum = self.frustum.get().unwrap_or_else(|| Frustum::new(self.pos.x, self.pos.y, view_range * aspect_ratio, view_range));
+        let frustum = self.frustum.get().unwrap_or_else(|| Rect::new((self.pos.x - view_range * aspect_ratio, self.pos.y - view_range), (view_range * aspect_ratio * 2.0, view_range * 2.0)));
         if let FrustumHolder::ShouldCapture = self.frustum.get() {
             self.frustum.set(FrustumHolder::Captured(frustum));
         }
-        let x0 = frustum.get_x0() as i32 - 1;
-        let x1 = frustum.get_x1() as i32 + 1;
-        let y0 = frustum.get_y0() as i32 - 1;
-        let y1 = frustum.get_y1() as i32 + 1;
+        let start = frustum.min().map(|x| x as i32 - 1);
+        let end = frustum.max().map(|x| x as i32 + 1);
         let display = frame.display();
         let vertex_buffer = {
             let mut buffer = frame.vertex_pos_buffer();
@@ -303,11 +287,11 @@ impl Arena {
         let instance_buffer = {
             let mut buffer = frame.instance_line_buffer();
             let mut stack = buffer.stack();
-            for x in x0..=x1 {
-                stack.push(InstanceLine::new([LINE_WIDTH, (y1 - y0) as f32], [x as f32 - LINE_WIDTH / 2.0, y0 as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
+            for x in start.x..=end.x {
+                stack.push(InstanceLine::new([LINE_WIDTH, (end.y - start.y) as f32], [x as f32 - LINE_WIDTH / 2.0, start.y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
-            for y in y0..=y1 {
-                stack.push(InstanceLine::new([(x1 - x0) as f32, LINE_WIDTH], [x0 as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
+            for y in start.y..=end.y {
+                stack.push(InstanceLine::new([(end.x - start.x) as f32, LINE_WIDTH], [start.x as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
             stack.finish()
         };
@@ -317,8 +301,8 @@ impl Arena {
             let instance_buffer = {
                 let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
-                for x in x0..x1 {
-                    for y in y0..y1 {
+                for x in start.x..end.x {
+                    for y in start.y..end.y {
                         batch.render_text(&format!("{}", x), HorizontalAlignment::Left(x as f32 + 0.05), VerticalAlignment::Bottom(y as f32 + 0.7), 0.75, &mut stack, display);
                     }
                 }
@@ -329,14 +313,71 @@ impl Arena {
             let instance_buffer = {
                 let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
-                for x in (x0 + 1)..(x1 + 1) {
-                    for y in y0..y1 {
+                for x in (start.x + 1)..(end.x + 1) {
+                    for y in start.y..end.y {
                         batch.render_text(&format!("{}", y), HorizontalAlignment::Right(x as f32 - 0.05), VerticalAlignment::Bottom(y as f32 + 0.1), 0.75, &mut stack, display);
                     }
                 }
                 stack.finish()
             };
             batch.end_batch(frame, instance_buffer);
+        }
+    }
+}
+
+struct DetectorComponent {
+    bounds: Rect,
+    current_animation: Duration,
+    total_duration: Duration,
+}
+
+impl Component for DetectorComponent {
+    type Parent = Arena;
+
+    fn is_visible(&self) -> bool {
+        true
+    }
+
+    fn set_visible(&mut self, _visible: bool) {
+        //Do nothing
+    }
+
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize) {
+        let cursor = size.scale(parent.last_cursor_pos, 100.0);
+        if self.bounds().contains(cursor) {
+            self.current_animation = (self.current_animation + dt).min(self.total_duration);
+        } //
+        else {
+            self.current_animation = self.current_animation.saturating_sub(dt);
+        }
+    }
+
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _font: &FontSystem, _size: ScreenSize, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        let vertex_buffer = {
+            let mut buffer = frame.vertex_pos_colour_buffer();
+            let mut stack = buffer.stack();
+            stack.push_many([
+                VertexPosColour::new(self.bounds.min(), ColourU8(255, 0, 0, 255)),
+                VertexPosColour::new((self.bounds.max().x, self.bounds.min().y), ColourU8(255, 0, 0, 255)),
+                VertexPosColour::new((self.bounds.min().x, self.bounds.max().y), ColourU8(255, 0, 0, 255)),
+                VertexPosColour::new(self.bounds.max(), ColourU8(255, 0, 0, 255)),
+            ]);
+            stack.finish()
+        };
+        frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+    }
+}
+
+impl DetectorComponent {
+    fn new(pos: impl Into<Point2<f32>>, size: impl Into<Vector2<f32>>, duration: Duration) -> Self {
+        Self {
+            bounds: Rect::new(pos, size),
+            current_animation: Duration::ZERO,
+            total_duration: duration,
         }
     }
 }

@@ -1,4 +1,5 @@
 ﻿use crate::colour::Colour;
+use cgmath::Point2;
 use glium::buffer::WriteMapping;
 use glium::glutin::surface::WindowSurface;
 use glium::vertex::{VertexBuffer as VB, VertexBufferSlice};
@@ -26,9 +27,10 @@ pub struct VertexPosColour {
 }
 
 impl VertexPosColour {
-    pub fn new(x: f32, y: f32, color: impl Colour) -> Self {
+    pub fn new(pos: impl Into<Point2<f32>>, color: impl Colour) -> Self {
+        let pos = pos.into();
         Self {
-            pos: [x, y, 0.0],
+            pos: [pos.x, pos.y, 0.0],
             colour: [color.r(), color.g(), color.b(), color.a()],
         }
     }

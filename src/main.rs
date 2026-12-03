@@ -4,7 +4,7 @@ pub mod colour;
 pub mod font;
 pub mod gl;
 pub mod screen;
-mod util;
+pub mod util;
 
 use crate::arena::Arena;
 use crate::colour::ColourWheelManager;
@@ -12,18 +12,18 @@ use crate::font::FontSystem;
 use crate::gl::frame::{Frame, FrameEngine};
 use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
-use cgmath::{Point2};
+use crate::screen::Screen;
+use cgmath::Point2;
 use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
 use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
-use glium::winit::event::{   WindowEvent};
+use glium::winit::event::WindowEvent;
 use glium::winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use glium::winit::window::{Icon, Window, WindowAttributes, WindowId};
 use glium::Display;
 use log::{debug, info};
 use std::time::{Duration, Instant};
-use crate::screen::Screen;
 
 struct Campinho {
     window: Window,
@@ -56,7 +56,7 @@ impl ApplicationHandler for Campinho {
             WindowEvent::RedrawRequested => {
                 self.window.request_redraw();
                 let current_time = Instant::now();
-                self.arena.update(current_time - self.last_frame_time);
+                self.arena.update(current_time - self.last_frame_time, self.window.inner_size().into());
                 self.last_frame_time = current_time;
                 self.render();
                 self.accumulated_frame_time += Instant::now() - current_time;
