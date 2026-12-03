@@ -1,7 +1,7 @@
 ﻿use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
-use crate::gl::vertex_buffer::{InstanceLine, VertexPos};
+use crate::gl::vertex_buffer::{InstanceLine, LineLength};
 use crate::screen::{Component, InputAction, Screen, ScreenSize};
 use crate::util::Rect;
 use crate::{if_else, make_bitfield, Frame, VertexPosColour};
@@ -111,9 +111,20 @@ impl Screen for Arena {
             PhysicalKey::Code(KeyCode::F4) if event.state.is_pressed() => {
                 if let FrustumHolder::None = self.frustum.get() {
                     self.frustum.set(FrustumHolder::ShouldCapture);
-                } //
+                }
+                //
                 else {
                     self.frustum.set(FrustumHolder::None);
+                }
+                InputAction::Consume
+            }
+            #[cfg(debug_assertions)]
+            PhysicalKey::Code(KeyCode::F3) if event.state.is_pressed() => {
+                for c in &self.components {
+                    let mut c = c.borrow_mut();
+                    if let Some(detector) = c.downcast_mut::<DetectorComponent>() {
+                        detector.set_visible(!detector.is_visible());
+                    }
                 }
                 InputAction::Consume
             }
@@ -244,7 +255,7 @@ impl Arena {
         for c in &self.components {
             let c = c.borrow();
             if c.is_visible() {
-                c.render(frame, shaders, font, size, proj_matrix, view_matrix);
+                c.render(frame, shaders, font, proj_matrix, view_matrix);
             }
         }
     }
@@ -272,17 +283,7 @@ impl Arena {
         let start = frustum.min().map(|x| x as i32 - 1);
         let end = frustum.max().map(|x| x as i32 + 1);
         let display = frame.display();
-        let vertex_buffer = {
-            let mut buffer = frame.vertex_pos_buffer();
-            let mut stack = buffer.stack();
-            stack.push_many([
-                VertexPos::new(0.0, 0.0),
-                VertexPos::new(1.0, 0.0),
-                VertexPos::new(0.0, 1.0),
-                VertexPos::new(1.0, 1.0),
-            ]);
-            stack.finish()
-        };
+        let vertex_buffer = frame.setup_line_vertex_buffer();
         const LINE_WIDTH: f32 = 0.05;
         let instance_buffer = {
             let mut buffer = frame.instance_line_buffer();
@@ -329,26 +330,31 @@ struct DetectorComponent {
     bounds: Rect,
     current_animation: Duration,
     total_duration: Duration,
+    #[cfg(debug_assertions)]
+    visible: bool,
 }
 
 impl Component for DetectorComponent {
     type Parent = Arena;
 
     fn is_visible(&self) -> bool {
-        true
+        if cfg!(debug_assertions) {
+            self.visible
+        } //
+        else {
+            false
+        }
     }
 
-    fn set_visible(&mut self, _visible: bool) {
-        //Do nothing
-    }
-
-    fn bounds(&self) -> Rect {
-        self.bounds
+    fn set_visible(&mut self, visible: bool) {
+        if cfg!(debug_assertions) {
+            self.visible = visible;
+        }
     }
 
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize) {
         let cursor = size.scale(parent.last_cursor_pos, 100.0);
-        if self.bounds().contains(cursor) {
+        if self.bounds.contains(cursor) {
             self.current_animation = (self.current_animation + dt).min(self.total_duration);
         } //
         else {
@@ -356,19 +362,22 @@ impl Component for DetectorComponent {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _font: &FontSystem, _size: ScreenSize, proj: Matrix4<f32>, view: Matrix4<f32>) {
-        let vertex_buffer = {
-            let mut buffer = frame.vertex_pos_colour_buffer();
-            let mut stack = buffer.stack();
-            stack.push_many([
-                VertexPosColour::new(self.bounds.min(), ColourU8(255, 0, 0, 255)),
-                VertexPosColour::new((self.bounds.max().x, self.bounds.min().y), ColourU8(255, 0, 0, 255)),
-                VertexPosColour::new((self.bounds.min().x, self.bounds.max().y), ColourU8(255, 0, 0, 255)),
-                VertexPosColour::new(self.bounds.max(), ColourU8(255, 0, 0, 255)),
-            ]);
-            stack.finish()
-        };
-        frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        if cfg!(debug_assertions) {
+            let vertex_buffer = frame.setup_line_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_line_buffer();
+                let mut stack = buffer.stack();
+                stack.push_many([
+                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
+                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, 255)),
+                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
+                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, 255)),
+                ]);
+                stack.finish()
+            };
+            frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+        }
     }
 }
 
@@ -378,6 +387,8 @@ impl DetectorComponent {
             bounds: Rect::new(pos, size),
             current_animation: Duration::ZERO,
             total_duration: duration,
+            #[cfg(debug_assertions)]
+            visible: false,
         }
     }
 }

@@ -1,7 +1,6 @@
 ﻿use crate::font::FontSystem;
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
-use crate::util::Rect;
 use cgmath::{Matrix4, Point2};
 use downcast_rs::{impl_downcast, Downcast};
 use glium::winit::dpi::PhysicalSize;
@@ -33,11 +32,9 @@ pub trait Component: Downcast {
 
     fn set_visible(&mut self, visible: bool);
 
-    fn bounds(&self) -> Rect;
-
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize);
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize, proj: Matrix4<f32>, view: Matrix4<f32>);
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
 }
 
 impl_downcast!(Component assoc Parent);

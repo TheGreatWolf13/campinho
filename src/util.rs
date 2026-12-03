@@ -1,4 +1,4 @@
-﻿use cgmath::{Point2, Vector2};
+﻿use cgmath::{point2, Point2, Vector2};
 
 #[macro_export]
 macro_rules! if_else {
@@ -60,6 +60,26 @@ impl Rect {
 
     pub fn max(&self) -> Point2<f32> {
         self.pos + self.size
+    }
+
+    pub fn pos(&self) -> Point2<f32> {
+        self.pos
+    }
+
+    pub fn min_max(&self) -> Point2<f32> {
+        point2(self.min().x, self.max().y)
+    }
+
+    pub fn max_min(&self) -> Point2<f32> {
+        point2(self.max().x, self.min().y)
+    }
+
+    pub fn width(&self) -> f32 {
+        self.size.x
+    }
+
+    pub fn height(&self) -> f32 {
+        self.size.y
     }
 
     pub fn contains(&self, point: impl Into<Point2<f32>>) -> bool {

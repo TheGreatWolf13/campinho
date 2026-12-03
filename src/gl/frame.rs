@@ -79,6 +79,18 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
     pub fn draw_calls(&self) -> u32 {
         self.draw_calls
     }
+
+    pub fn setup_line_vertex_buffer(&mut self) -> BufferMark<VertexPos> {
+        let mut buffer = self.vertex_pos_buffer();
+        let mut stack = buffer.stack();
+        stack.push_many([
+            VertexPos::new(0.0, 0.0),
+            VertexPos::new(1.0, 0.0),
+            VertexPos::new(0.0, 1.0),
+            VertexPos::new(1.0, 1.0),
+        ]);
+        stack.finish()
+    }
 }
 
 impl<'display, 'buffer> Drop for Frame<'display, 'buffer> {

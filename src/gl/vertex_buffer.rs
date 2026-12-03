@@ -1,5 +1,5 @@
 ﻿use crate::colour::Colour;
-use cgmath::Point2;
+use cgmath::{Point2, Vector2, Vector3};
 use glium::buffer::WriteMapping;
 use glium::glutin::surface::WindowSurface;
 use glium::vertex::{VertexBuffer as VB, VertexBufferSlice};
@@ -65,11 +65,37 @@ pub struct InstanceLine {
     pub colour: [f32; 4],
 }
 
+pub enum LineLength {
+    X(f32),
+    Y(f32),
+}
+
 impl InstanceLine {
-    pub fn new(scale: [f32; 2], offset: [f32; 2], colour: impl Colour) -> Self {
+    pub fn new(scale: impl Into<Point2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
+        let scale = scale.into();
+        let offset = offset.into();
         Self {
-            scale,
-            offset,
+            scale: [scale.x, scale.y],
+            offset: [offset.x, offset.y],
+            colour: colour.as_array(),
+        }
+    }
+
+    pub fn line(length: LineLength, thickness: f32, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
+        let mut offset = offset.into();
+        offset.x -= thickness / 2.0;
+        offset.y -= thickness / 2.0;
+        let (scale_x, scale_y) = match length {
+            LineLength::X(len) => {
+                (len + thickness, thickness)
+            }
+            LineLength::Y(len) => {
+                (thickness, len + thickness)
+            }
+        };
+        Self {
+            scale: [scale_x, scale_y],
+            offset: [offset.x, offset.y],
             colour: colour.as_array(),
         }
     }
