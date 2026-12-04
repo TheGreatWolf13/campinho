@@ -182,8 +182,8 @@ impl Arena {
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
             components: vec![
-                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), (10.0, 0.0), 0))),
+                Box::new(RefCell::new(DetectorComponent::new((0.0, 38.75), Corner::TopRight, (10.0, 10.0), Duration::from_secs(1)))),
+                Box::new(RefCell::new(MovingButton::new((0.0, 38.75), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
             ],
         }
     }
