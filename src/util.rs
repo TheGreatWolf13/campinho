@@ -1,4 +1,5 @@
-﻿use cgmath::{point2, Point2, Vector2};
+﻿use cgmath::num_traits::Pow;
+use cgmath::{point2, Point2, Vector2};
 
 #[macro_export]
 macro_rules! if_else {
@@ -93,5 +94,15 @@ impl Rect {
     pub fn contains(&self, point: impl Into<Point2<f32>>) -> bool {
         let point = point.into();
         point.x >= self.min().x && point.y >= self.min().y && point.x <= self.max().x && point.y <= self.max().y
+    }
+}
+
+pub trait Lerp {
+    fn ease_out_quart(self) -> Self;
+}
+
+impl Lerp for f32 {
+    fn ease_out_quart(self) -> Self {
+        1.0f32 - (1.0 - self).pow(4)
     }
 }

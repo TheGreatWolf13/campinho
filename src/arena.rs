@@ -3,7 +3,7 @@ use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
 use crate::gl::vertex_buffer::{InstanceLine, LineLength};
 use crate::screen::{Component, Corner, InputAction, PositionAnchor, Screen, ScreenSize};
-use crate::util::Rect;
+use crate::util::{Lerp, Rect};
 use crate::{if_else, make_bitfield, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
 use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
@@ -182,7 +182,8 @@ impl Arena {
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
             components: vec![
-                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), Duration::from_secs(1))))
+                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), Duration::from_secs(1)))),
+                Box::new(RefCell::new(MovingButton::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), (10.0, 0.0), 0))),
             ],
         }
     }
@@ -371,7 +372,7 @@ impl Component for DetectorComponent {
             let instance_buffer = {
                 let mut buffer = frame.instance_line_buffer();
                 let mut stack = buffer.stack();
-                let alpha = (self.current_animation.as_secs_f32() / self.total_duration.as_secs_f32() * 255.0) as u8;
+                let alpha = (self.get_animation() * 255.0) as u8;
                 stack.push_many([
                     InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
                     InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, alpha)),
@@ -399,6 +400,74 @@ impl DetectorComponent {
             total_duration: duration,
             #[cfg(debug_assertions)]
             visible: false,
+        }
+    }
+
+    fn get_animation(&self) -> f32 {
+        self.current_animation.as_secs_f32() / self.total_duration.as_secs_f32()
+    }
+}
+
+struct MovingButton {
+    anchor: PositionAnchor,
+    bounds: Rect,
+    inactive_offset: Vector2<f32>,
+    visible: bool,
+    detector_index: usize,
+}
+
+impl Component for MovingButton {
+    type Parent = Arena;
+
+    fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+    }
+
+    fn update(&mut self, _dt: Duration, parent: &Self::Parent, size: ScreenSize) {
+        let animation = if let Some(detector) = parent.components.get(self.detector_index) && let Some(detector) = detector.borrow().downcast_ref::<DetectorComponent>() {
+            1.0 - detector.get_animation().ease_out_quart()
+        } //
+        else {
+            panic!("Couldn't find DetectorComponent at index {}", self.detector_index);
+        };
+        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)) + animation * self.inactive_offset);
+    }
+
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        let vertex_buffer = frame.setup_line_vertex_buffer();
+        let instance_buffer = {
+            let mut buffer = frame.instance_line_buffer();
+            let mut stack = buffer.stack();
+            stack.push_many([
+                InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
+                InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, 255)),
+                InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
+                InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, 255)),
+            ]);
+            stack.finish()
+        };
+        let draw_params = DrawParameters {
+            blend: Blend::alpha_blending(),
+            ..DrawParameters::default()
+        };
+        frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
+    }
+}
+
+impl MovingButton {
+    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, detector_index: usize) -> Self {
+        let pos = pos.into();
+        let anchor = PositionAnchor::new(pos, anchor);
+        Self {
+            anchor,
+            bounds: Rect::new(pos, size),
+            inactive_offset: inactive_offset.into(),
+            detector_index,
+            visible: true,
         }
     }
 }
