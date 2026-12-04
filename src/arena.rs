@@ -2,7 +2,7 @@
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView};
 use crate::gl::vertex_buffer::{InstanceLine, LineLength};
-use crate::screen::{Component, InputAction, Screen, ScreenSize};
+use crate::screen::{Component, Corner, InputAction, PositionAnchor, Screen, ScreenSize};
 use crate::util::Rect;
 use crate::{if_else, make_bitfield, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
@@ -14,6 +14,8 @@ use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::{Blend, DrawParameters};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
+
+const SCREEN_SCALE: f32 = 100.0;
 
 pub(super) struct Arena {
     zoom_level: f32,
@@ -180,20 +182,19 @@ impl Arena {
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
             components: vec![
-                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), (10.0, 10.0), Duration::from_secs(1))))
+                Box::new(RefCell::new(DetectorComponent::new((10.0, 10.0), Corner::BottomRight, (10.0, 10.0), Duration::from_secs(1))))
             ],
         }
     }
 
     fn draw_ui(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
         let display = frame.display();
-        const HEIGHT: f32 = 100.0;
-        let width = HEIGHT * size.aspect_ratio();
+        let width = SCREEN_SCALE * size.aspect_ratio();
         let proj_matrix = ortho(
             0.0,
             width,
             0.0,
-            HEIGHT,
+            SCREEN_SCALE,
             100.0,
             -100.0,
         );
@@ -328,6 +329,7 @@ impl Arena {
 
 struct DetectorComponent {
     bounds: Rect,
+    anchor: PositionAnchor,
     current_animation: Duration,
     total_duration: Duration,
     #[cfg(debug_assertions)]
@@ -353,7 +355,8 @@ impl Component for DetectorComponent {
     }
 
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize) {
-        let cursor = size.scale(parent.last_cursor_pos, 100.0);
+        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
+        let cursor = size.to_ui_scale(parent.last_cursor_pos, SCREEN_SCALE);
         if self.bounds.contains(cursor) {
             self.current_animation = (self.current_animation + dt).min(self.total_duration);
         } //
@@ -368,22 +371,29 @@ impl Component for DetectorComponent {
             let instance_buffer = {
                 let mut buffer = frame.instance_line_buffer();
                 let mut stack = buffer.stack();
+                let alpha = (self.current_animation.as_secs_f32() / self.total_duration.as_secs_f32() * 255.0) as u8;
                 stack.push_many([
-                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
-                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, 255)),
-                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
-                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, 255)),
+                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
+                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, alpha)),
+                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
+                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, alpha)),
                 ]);
                 stack.finish()
             };
-            frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+            let draw_params = DrawParameters {
+                blend: Blend::alpha_blending(),
+                ..DrawParameters::default()
+            };
+            frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
         }
     }
 }
 
 impl DetectorComponent {
-    fn new(pos: impl Into<Point2<f32>>, size: impl Into<Vector2<f32>>, duration: Duration) -> Self {
+    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, duration: Duration) -> Self {
+        let pos = pos.into();
         Self {
+            anchor: PositionAnchor::new(pos, anchor),
             bounds: Rect::new(pos, size),
             current_animation: Duration::ZERO,
             total_duration: duration,

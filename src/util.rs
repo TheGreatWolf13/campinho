@@ -66,6 +66,14 @@ impl Rect {
         self.pos
     }
 
+    pub fn set_pos(&mut self, pos: impl Into<Point2<f32>>) {
+        self.pos = pos.into();
+    }
+
+    pub fn size(&self) -> Vector2<f32> {
+        self.size
+    }
+
     pub fn min_max(&self) -> Point2<f32> {
         point2(self.min().x, self.max().y)
     }

@@ -1,7 +1,7 @@
 ﻿use crate::font::FontSystem;
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
-use cgmath::{Matrix4, Point2};
+use cgmath::{point2, Matrix4, Point2, Vector2};
 use downcast_rs::{impl_downcast, Downcast};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
@@ -52,14 +52,19 @@ impl ScreenSize {
     }
 
     pub const fn height(&self) -> f32 {
-        self.0
+        self.1
     }
 
-    pub fn scale(&self, cursor_pos: Point2<f32>, scale: f32) -> Point2<f32> {
-        let mut cursor_pos = cursor_pos;
-        cursor_pos.x /= self.width() * scale;
-        cursor_pos.y /= self.height() * scale;
-        cursor_pos
+    pub fn with_scale(&self, scale: f32) -> Self {
+        Self(scale * self.aspect_ratio(), scale)
+    }
+
+    pub fn to_ui_scale(&self, pos: impl Into<Point2<f32>>, scale: f32) -> Point2<f32> {
+        let mut pos = pos.into();
+        pos /= self.height();
+        pos *= scale;
+        pos.y = scale - pos.y;
+        pos
     }
 }
 
@@ -73,4 +78,30 @@ impl From<PhysicalSize<u32>> for ScreenSize {
 pub enum InputAction {
     Consume,
     Pass,
+}
+
+#[derive(Copy, Clone)]
+pub enum Corner {
+    BottomLeft,
+    BottomRight,
+    TopLeft,
+    TopRight,
+}
+
+#[derive(Copy, Clone)]
+pub struct PositionAnchor(Point2<f32>, Corner);
+
+impl PositionAnchor {
+    pub fn new(anchor: impl Into<Point2<f32>>, corner: Corner) -> Self {
+        Self(anchor.into(), corner)
+    }
+
+    pub fn get_absolute_pos(&self, size: Vector2<f32>, screen_size: ScreenSize) -> Point2<f32> {
+        match self.1 {
+            Corner::BottomLeft => self.0,
+            Corner::BottomRight => point2(screen_size.width() - size.x - self.0.x, self.0.y),
+            Corner::TopLeft => point2(self.0.x, screen_size.height() - size.y - self.0.y),
+            Corner::TopRight => point2(screen_size.width() - size.x - self.0.x, screen_size.height() - size.y - self.0.y),
+        }
+    }
 }
