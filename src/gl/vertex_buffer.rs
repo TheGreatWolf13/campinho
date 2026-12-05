@@ -1,28 +1,32 @@
 ﻿use crate::colour::Colour;
-use cgmath::{Point2, Vector2, Vector3};
+use cgmath::{Point2, Vector2};
 use glium::buffer::WriteMapping;
 use glium::glutin::surface::WindowSurface;
 use glium::vertex::{VertexBuffer as VB, VertexBufferSlice};
 use glium::{implement_vertex, Display, Vertex};
 use log::debug;
-use seq_macro::seq;
 use std::marker::PhantomData;
-use std::mem;
 
-const BARYCENTER_BASIS: [[f32; 2]; 3] = [
-    [0.0, 0.0],
-    [1.0, 0.0],
-    [0.0, 1.0],
-];
-const TRIANGLE_BORDER_ORDER: [u32; 3] = {
-    let mut arr = [2, 0, 1];
-    arr.reverse();
-    arr
-};
+///Vertex Pos
+
+#[derive(Copy, Clone)]
+pub struct VertexPos {
+    pub pos: [f32; 2],
+}
+
+impl VertexPos {
+    pub fn new(x: f32, y: f32) -> Self {
+        Self {
+            pos: [x, y],
+        }
+    }
+}
+
+///Vertex Pos Colour
 
 #[derive(Copy, Clone)]
 pub struct VertexPosColour {
-    pub pos: [f32; 3],
+    pub pos: [f32; 2],
     pub colour: [f32; 4],
 }
 
@@ -30,33 +34,32 @@ impl VertexPosColour {
     pub fn new(pos: impl Into<Point2<f32>>, color: impl Colour) -> Self {
         let pos = pos.into();
         Self {
-            pos: [pos.x, pos.y, 0.0],
+            pos: [pos.x, pos.y],
             colour: [color.r(), color.g(), color.b(), color.a()],
         }
     }
 }
 
+///Vertex Pos UV
+
 #[derive(Copy, Clone)]
-pub struct VertexPos {
-    pub pos: [f32; 3],
+pub struct VertexPosUv {
+    pub pos: [f32; 2],
+    pub uv: [f32; 2],
 }
 
-impl VertexPos {
-    pub fn new(x: f32, y: f32) -> Self {
+impl VertexPosUv {
+    pub fn new(pos: impl Into<Point2<f32>>, uv: impl Into<Point2<f32>>) -> Self {
+        let pos = pos.into();
+        let uv = uv.into();
         Self {
-            pos: [x, y, 0.0],
+            pos: [pos.x, pos.y],
+            uv: [uv.x, uv.y],
         }
     }
 }
 
-#[derive(Copy, Clone)]
-pub struct VertexBorder {
-    pub pos: [f32; 3],
-    pub fill_colour: [f32; 4],
-    pub border_colour: [f32; 4],
-    pub barycenter_basis: [f32; 2],
-    pub borders: [f32; 3],
-}
+///Instance Line
 
 #[derive(Copy, Clone)]
 pub struct InstanceLine {
@@ -101,70 +104,32 @@ impl InstanceLine {
     }
 }
 
+///Instance Quad UV
+
+#[derive(Copy, Clone)]
+pub struct InstanceQuadUv {
+    scale: [f32; 2],
+    offset: [f32; 2],
+    layer: u32,
+}
+
+impl InstanceQuadUv {
+    pub fn new(scale: impl Into<Vector2<f32>>, offset: impl Into<Point2<f32>>, layer: u32) -> Self {
+        let scale = scale.into();
+        let offset = offset.into();
+        Self {
+            scale: [scale.x, scale.y],
+            offset: [offset.x, offset.y],
+            layer,
+        }
+    }
+}
+
 implement_vertex!(VertexPos, pos);
 implement_vertex!(VertexPosColour, pos, colour);
-implement_vertex!(VertexBorder, pos, fill_colour, border_colour, barycenter_basis, borders);
+implement_vertex!(VertexPosUv, pos, uv);
 implement_vertex!(InstanceLine, scale, offset, colour);
-
-seq!(N in 0b000..=0b111 {
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    #[repr(u8)]
-    pub enum BitSet3 {
-        #(
-            B~N = N,
-        )*
-    }
-});
-
-impl BitSet3 {
-    pub const fn test(self, vertex: u32) -> bool {
-        ((self as u8 >> vertex) & 1) == 1
-    }
-
-    pub fn as_array(self) -> [f32; 3] {
-        let mut array = [0.0; 3];
-        for (i, vertex) in TRIANGLE_BORDER_ORDER.iter().enumerate() {
-            if !self.test(*vertex) {
-                array[i] = f32::INFINITY;
-            }
-        }
-        array
-    }
-}
-
-seq!(N in 0b0001..=0b1111 {
-    #[derive(Copy, Clone)]
-    #[repr(u8)]
-    pub enum BitSet4 {
-        #(
-            B~N = N,
-        )*
-    }
-});
-
-impl BitSet4 {
-    pub const fn test(self, vertex: u32) -> bool {
-        ((self as u8 >> vertex) & 1) == 1
-    }
-
-    pub fn nth_triangle(self, triangle: usize) -> BitSet3 {
-        match triangle {
-            0 => {
-                let bit_pattern = (self as u8 >> 1) & 0b110;
-                unsafe {
-                    mem::transmute(bit_pattern)
-                }
-            }
-            1 => {
-                let bit_pattern = self as u8 & 0b011;
-                unsafe {
-                    mem::transmute(bit_pattern)
-                }
-            }
-            _ => unreachable!(),
-        }
-    }
-}
+implement_vertex!(InstanceQuadUv, scale, offset, layer);
 
 pub struct BufferMark<T: Vertex> {
     _phantom: PhantomData<T>,
@@ -265,38 +230,6 @@ impl<'a, T: Vertex> WritableVertexBufferStack<'a, T> {
     pub fn finish(self) -> BufferMark<T> {
         BufferMark {
             _phantom: PhantomData,
-        }
-    }
-}
-
-impl<'a> WritableVertexBufferStack<'a, VertexBorder> {
-    pub fn push_bordered_triangle(&mut self, vertices: [[f32; 3]; 3], fill_colour: impl Colour, border_colour: impl Colour, borders: BitSet3) {
-        let (borders, border_colour) = if borders == BitSet3::B000 {
-            (BitSet3::B111, fill_colour.as_array())
-        } //
-        else {
-            (borders, border_colour.as_array())
-        };
-        for (i, basis) in BARYCENTER_BASIS.iter().enumerate() {
-            self.push(VertexBorder {
-                pos: vertices[i],
-                fill_colour: fill_colour.as_array(),
-                border_colour,
-                barycenter_basis: *basis,
-                borders: borders.as_array(),
-            })
-        }
-    }
-
-    pub fn push_bordered_quad(&mut self, vertices: [[f32; 3]; 4], fill_colour: impl Colour, border_colour: impl Colour, borders: BitSet4) {
-        //Make two triangles: [0, 1, 2] and [0, 2, 3]
-        let tringle_vertices = [
-            [0, 1, 2],
-            [0, 2, 3],
-        ].map(|i| i.map(|i| vertices[i]));
-        for (i, triangle) in tringle_vertices.iter().enumerate().rev() {
-            self.push_bordered_triangle(*triangle, fill_colour, border_colour, borders.nth_triangle(i));
-            break;
         }
     }
 }

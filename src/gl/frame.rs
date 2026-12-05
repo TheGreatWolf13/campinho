@@ -2,7 +2,9 @@
 use crate::font::GlyphVertex;
 use crate::font::InstanceGlyph;
 use crate::gl::shader::{Shader, ShaderInstanced};
+use crate::gl::vertex_buffer::InstanceQuadUv;
 use crate::gl::vertex_buffer::VertexPos;
+use crate::gl::vertex_buffer::VertexPosUv;
 use crate::gl::vertex_buffer::{BufferMark, InstanceLine};
 use crate::gl::vertex_buffer::{VertexBuffer, WritableVertexBuffer};
 use crate::seq_literal;
@@ -91,6 +93,18 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
         ]);
         stack.finish()
     }
+
+    pub fn setup_texture_vertex_buffer(&mut self) -> BufferMark<VertexPosUv> {
+        let mut buffer = self.vertex_pos_uv_buffer();
+        let mut stack = buffer.stack();
+        stack.push_many([
+            VertexPosUv::new((0.0, 0.0), (0.0, 1.0)),
+            VertexPosUv::new((1.0, 0.0), (1.0, 1.0)),
+            VertexPosUv::new((0.0, 1.0), (0.0, 0.0)),
+            VertexPosUv::new((1.0, 1.0), (1.0, 0.0)),
+        ]);
+        stack.finish()
+    }
 }
 
 impl<'display, 'buffer> Drop for Frame<'display, 'buffer> {
@@ -106,7 +120,7 @@ trait GetBuffer<V: Vertex> {
     fn get_buffer(&self) -> &VertexBuffer<V>;
 }
 
-seq_literal!(N in ("VertexPos", "VertexPosColour", "GlyphVertex", "InstanceLine", "InstanceGlyph") {
+seq_literal!(N in ("VertexPos", "VertexPosColour", "VertexPosUv", "GlyphVertex", "InstanceLine", "InstanceQuadUv", "InstanceGlyph") {
     struct BufferHolder {
         #(
             [<N:snake>]: VertexBuffer<[<N>]>,

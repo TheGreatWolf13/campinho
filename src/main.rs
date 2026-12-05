@@ -4,6 +4,7 @@ pub mod colour;
 pub mod font;
 pub mod gl;
 pub mod screen;
+pub mod texture;
 pub mod util;
 
 use crate::arena::Arena;
@@ -13,17 +14,21 @@ use crate::gl::frame::{Frame, FrameEngine};
 use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
 use crate::screen::Screen;
+use crate::texture::TextureManager;
+use crate::util::{OptionThrow, ResultThrow};
 use cgmath::Point2;
 use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
 use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
-use glium::winit::event::WindowEvent;
+use glium::winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use glium::winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use glium::winit::window::{Icon, Window, WindowAttributes, WindowId};
 use glium::Display;
 use log::{debug, info};
+use oxideav_ico::{decode_all, select_best_fit};
 use std::time::{Duration, Instant};
+use try_block::try_block;
 
 struct Campinho {
     window: Window,
@@ -36,6 +41,7 @@ struct Campinho {
     font_system: FontSystem,
     draw_calls: u32,
     frame_engine: FrameEngine,
+    texture_manager: TextureManager,
     colour_wheel_manager: ColourWheelManager,
 }
 
@@ -91,6 +97,7 @@ impl Campinho {
             accumulated_frame_time: Duration::ZERO,
             draw_calls: 0,
             colour_wheel_manager: ColourWheelManager::new(&display),
+            texture_manager: TextureManager::new(&display),
             frame_engine: FrameEngine::new(display),
         }
     }
@@ -105,7 +112,7 @@ impl Campinho {
             self.draw_calls = 0;
         }
         let mut frame = self.frame_engine.start_frame();
-        self.arena.render(&mut frame, &self.shader_manager, &mut self.font_system, self.window.inner_size().into());
+        self.arena.render(&mut frame, &self.shader_manager, &self.texture_manager, &self.font_system, self.window.inner_size().into());
         self.draw_calls += frame.draw_calls();
         self.fps += 1;
     }
@@ -120,14 +127,13 @@ fn main() {
     let event_loop = EventLoop::builder().build().expect("Failed to create event loop");
     let (window, display) = SimpleWindowBuilder::new()
         .set_window_builder(WindowAttributes::default()
-            .with_window_icon({
-                match image::open("res/icon.ico").map(|i| i.into_rgba8()).ok() {
-                    None => None,
-                    Some(img) => {
-                        let (width, height) = img.dimensions();
-                        Icon::from_rgba(img.into_raw(), width, height).ok()
-                    }
-                }
+            .with_window_icon(try_block! {
+                let icons = decode_all(include_bytes!("../res/icon_hd.ico")).throw_ok("Couldn't load icon")?.into_iter().map(|f| f.image).collect::<Vec<_>>();
+                let index = select_best_fit(&icons, 24).throw("Couldn't load icon: empty image")?;
+                let icon = icons.into_iter().nth(index)?;
+                let width = icon.width();
+                let height = icon.height();
+                Icon::from_rgba(icon.into_raw(), width, height).ok()
             })
         )
         .with_title("Campinho Eletrônico V0.1.0")

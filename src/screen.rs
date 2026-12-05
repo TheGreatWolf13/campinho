@@ -1,6 +1,7 @@
 ﻿use crate::font::FontSystem;
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
+use crate::texture::TextureManager;
 use cgmath::{point2, Matrix4, Point2, Vector2};
 use downcast_rs::{impl_downcast, Downcast};
 use glium::winit::dpi::PhysicalSize;
@@ -22,7 +23,7 @@ pub trait Screen {
 
     fn update(&mut self, dt: Duration, size: ScreenSize);
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize);
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize);
 }
 
 pub trait Component: Downcast {
@@ -34,7 +35,7 @@ pub trait Component: Downcast {
 
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize);
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
 }
 
 impl_downcast!(Component assoc Parent);

@@ -1,8 +1,9 @@
 ﻿use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
-use crate::gl::shader::{ShaderManager, UniformProjView};
-use crate::gl::vertex_buffer::{InstanceLine, LineLength};
+use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
+use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};
 use crate::screen::{Component, Corner, InputAction, PositionAnchor, Screen, ScreenSize};
+use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
 use crate::{if_else, make_bitfield, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
@@ -148,10 +149,10 @@ impl Screen for Arena {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize) {
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize) {
         frame.clear_colour(ColourU8(25, 25, 25, 255));
-        self.draw_grid(frame, font, shaders, size);
-        self.draw_ui(frame, font, shaders, size);
+        self.draw_grid(frame, shaders, font, size);
+        self.draw_ui(frame, shaders, textures, font, size);
     }
 }
 
@@ -188,7 +189,7 @@ impl Arena {
         }
     }
 
-    fn draw_ui(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
+    fn draw_ui(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize) {
         let display = frame.display();
         let width = SCREEN_SCALE * size.aspect_ratio();
         let proj_matrix = ortho(
@@ -257,12 +258,12 @@ impl Arena {
         for c in &self.components {
             let c = c.borrow();
             if c.is_visible() {
-                c.render(frame, shaders, font, proj_matrix, view_matrix);
+                c.render(frame, shaders, textures, font, proj_matrix, view_matrix);
             }
         }
     }
 
-    fn draw_grid(&self, frame: &mut Frame, font: &FontSystem, shaders: &ShaderManager, size: ScreenSize) {
+    fn draw_grid(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize) {
         let aspect_ratio = size.aspect_ratio();
         let view_range = 8.0 * self.zoom_level;
         let proj_matrix = ortho(
@@ -366,7 +367,7 @@ impl Component for DetectorComponent {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
         if cfg!(debug_assertions) {
             let vertex_buffer = frame.setup_line_vertex_buffer();
             let instance_buffer = {
@@ -437,16 +438,13 @@ impl Component for MovingButton {
         self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)) + animation * self.inactive_offset);
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-        let vertex_buffer = frame.setup_line_vertex_buffer();
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        let vertex_buffer = frame.setup_texture_vertex_buffer();
         let instance_buffer = {
-            let mut buffer = frame.instance_line_buffer();
+            let mut buffer = frame.instance_quad_uv_buffer();
             let mut stack = buffer.stack();
             stack.push_many([
-                InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
-                InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, 255)),
-                InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, 255)),
-                InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, 255)),
+                InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), TextureHandle::ButtonBrush as u32),
             ]);
             stack.finish()
         };
@@ -454,7 +452,7 @@ impl Component for MovingButton {
             blend: Blend::alpha_blending(),
             ..DrawParameters::default()
         };
-        frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
+        frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &draw_params);
     }
 }
 

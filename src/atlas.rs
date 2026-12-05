@@ -1,7 +1,7 @@
 ﻿use glium::framebuffer::SimpleFrameBuffer;
 use glium::glutin::surface::WindowSurface;
 use glium::pixel_buffer::PixelBuffer;
-use glium::texture::{MipmapsOption, Texture2dArray, UncompressedFloatFormat};
+use glium::texture::{MipmapsOption, PixelValue, Texture2dArray, UncompressedFloatFormat};
 use glium::uniforms::{MagnifySamplerFilter, Sampler};
 use glium::{BlitTarget, Display, Rect, Surface};
 use log::debug;
@@ -27,7 +27,7 @@ impl TextureAtlas {
         }
     }
 
-    pub fn store_texture(&mut self, display: &Display<WindowSurface>, pixels: &[u8], width: u32, height: u32) -> Option<u32> {
+    pub fn store_texture(&mut self, display: &Display<WindowSurface>, pixels: &[impl PixelValue], width: u32, height: u32) -> u32 {
         if self.used >= self.capacity {
             debug!("Resized atlas capacity from {} to {}", self.capacity, self.capacity * 2);
             self.recreate(display, self.width, self.height, self.capacity * 2);
@@ -49,7 +49,7 @@ impl TextureAtlas {
         unsafe {
             self.array.generate_mipmaps();
         }
-        Some(layer)
+        layer
     }
 
     pub fn sampler(&'_ self) -> Sampler<'_, Texture2dArray> {

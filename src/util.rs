@@ -1,5 +1,7 @@
 ﻿use cgmath::num_traits::Pow;
 use cgmath::{point2, Point2, Vector2};
+use log::warn;
+use std::fmt::Display;
 
 #[macro_export]
 macro_rules! if_else {
@@ -104,5 +106,45 @@ pub trait Lerp {
 impl Lerp for f32 {
     fn ease_out_quart(self) -> Self {
         1.0f32 - (1.0 - self).pow(4)
+    }
+}
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+pub trait ResultThrow<T, E>: sealed::Sealed {
+    fn throw_ok(self, message: &'static str) -> Option<T>;
+}
+
+impl<T, E: Display> sealed::Sealed for Result<T, E> {}
+
+impl<T, E: Display> ResultThrow<T, E> for Result<T, E> {
+    fn throw_ok(self, message: &'static str) -> Option<T> {
+        match self {
+            Ok(ok) => Some(ok),
+            Err(e) => {
+                warn!("{}: {}", message, e);
+                None
+            }
+        }
+    }
+}
+
+pub trait OptionThrow<T>: sealed::Sealed {
+    fn throw(self, message: &'static str) -> Option<T>;
+}
+
+impl<T> sealed::Sealed for Option<T> {}
+
+impl<T> OptionThrow<T> for Option<T> {
+    fn throw(self, message: &'static str) -> Option<T> {
+        match self {
+            None => {
+                warn!("{}", message);
+                None
+            }
+            Some(t) => Some(t)
+        }
     }
 }

@@ -1,5 +1,4 @@
-﻿use std::cell::RefCell;
-use crate::atlas::TextureAtlas;
+﻿use crate::atlas::TextureAtlas;
 use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
 use crate::gl::shader::ShaderInstanced;
@@ -13,6 +12,7 @@ use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
 use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
 use log::warn;
 use nohash_hasher::BuildNoHashHasher;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 const SCALE: f32 = 1024.0;
@@ -158,13 +158,7 @@ impl FontRenderer {
                         pixels[px] = (coverage * 255.0) as u8;
                     });
                     let layer = atlas.borrow_mut().store_texture(display, &pixels, w as u32, h as u32);
-                    if let Some(layer) = layer {
-                        Glyph(layer, bounds)
-                    } //
-                    else {
-                        warn!("Glyph for '{c}' not stored!");
-                        Empty
-                    }
+                    Glyph(layer, bounds)
                 } //
                 else {
                     if c != ' ' {
