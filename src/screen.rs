@@ -2,6 +2,7 @@
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
 use crate::texture::TextureManager;
+use crate::util::Rect;
 use cgmath::{point2, Matrix4, Point2, Vector2};
 use downcast_rs::{impl_downcast, Downcast};
 use glium::winit::dpi::PhysicalSize;
@@ -15,7 +16,7 @@ pub trait Screen {
 
     fn mouse_move_event(&mut self, pos: Point2<f32>, size: ScreenSize);
 
-    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction;
+    fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction;
 
     fn scroll_event(&mut self, delta: MouseScrollDelta) -> InputAction;
 
@@ -32,6 +33,10 @@ pub trait Component: Downcast {
     fn is_visible(&self) -> bool;
 
     fn set_visible(&mut self, visible: bool);
+
+    fn bounds(&self) -> Rect;
+
+    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction;
 
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize);
 

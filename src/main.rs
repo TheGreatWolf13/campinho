@@ -77,7 +77,7 @@ impl ApplicationHandler for Campinho {
                 self.arena.mouse_move_event(Point2::new(pos.x as f32, pos.y as f32), self.window.inner_size().into());
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                self.arena.click_event(button, state);
+                self.arena.click_event(button, state, self.window.inner_size().into());
             }
             _ => (),
         }

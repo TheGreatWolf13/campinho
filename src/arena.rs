@@ -13,6 +13,7 @@ use glium::index::PrimitiveType::TriangleStrip;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::{Blend, DrawParameters};
+use log::info;
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
@@ -61,11 +62,20 @@ impl Screen for Arena {
         }
     }
 
-    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction {
+    fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction {
         match button {
             MouseButton::Middle => {
                 self.set_middle_mouse_pressed(state.is_pressed());
                 InputAction::Consume
+            }
+            MouseButton::Left => {
+                for c in &self.components {
+                    let mut c = c.borrow_mut();
+                    if c.bounds().contains(size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE)) && let InputAction::Consume = c.click_event(button, state) {
+                        return InputAction::Consume;
+                    }
+                }
+                InputAction::Pass
             }
             _ => InputAction::Pass,
         }
@@ -174,6 +184,10 @@ impl FrustumHolder {
 
 impl Arena {
     pub(super) fn new() -> Self {
+        const RIGHT_PANEL_TOP: f32 = {
+            const NUM_BUTTONS: u32 = 2;
+            (SCREEN_SCALE - NUM_BUTTONS as f32 * 10.0 - (NUM_BUTTONS - 1) as f32 * 1.0) / 2.0
+        };
         Self {
             pos: Point2::origin(),
             vel: Vector2::zero(),
@@ -183,8 +197,12 @@ impl Arena {
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
             components: vec![
-                Box::new(RefCell::new(DetectorComponent::new((0.0, 38.75), Corner::TopRight, (10.0, 10.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::new((0.0, 38.75), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
+                Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Corner::TopRight, (11.0, 23.0), Duration::from_secs(1)))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
+                Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1)))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3))),
             ],
         }
     }
@@ -356,6 +374,14 @@ impl Component for DetectorComponent {
         }
     }
 
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    fn click_event(&mut self, _button: MouseButton, _state: ElementState) -> InputAction {
+        InputAction::Pass
+    }
+
     fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize) {
         self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
         let cursor = size.to_ui_scale(parent.last_cursor_pos, SCREEN_SCALE);
@@ -415,6 +441,7 @@ struct MovingButton {
     inactive_offset: Vector2<f32>,
     visible: bool,
     detector_index: usize,
+    texture: TextureHandle,
 }
 
 impl Component for MovingButton {
@@ -426,6 +453,25 @@ impl Component for MovingButton {
 
     fn set_visible(&mut self, visible: bool) {
         self.visible = visible;
+    }
+
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction {
+        match button {
+            MouseButton::Left => {
+                if !state.is_pressed() {
+                    info!("Clicked at {:?}", self.texture);
+                    InputAction::Consume
+                } //
+                else {
+                    InputAction::Pass
+                }
+            }
+            _ => InputAction::Pass
+        }
     }
 
     fn update(&mut self, _dt: Duration, parent: &Self::Parent, size: ScreenSize) {
@@ -444,7 +490,7 @@ impl Component for MovingButton {
             let mut buffer = frame.instance_quad_uv_buffer();
             let mut stack = buffer.stack();
             stack.push_many([
-                InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), TextureHandle::ButtonBrush as u32),
+                InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32),
             ]);
             stack.finish()
         };
@@ -457,10 +503,11 @@ impl Component for MovingButton {
 }
 
 impl MovingButton {
-    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, detector_index: usize) -> Self {
+    fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, detector_index: usize) -> Self {
         let pos = pos.into();
         let anchor = PositionAnchor::new(pos, anchor);
         Self {
+            texture,
             anchor,
             bounds: Rect::new(pos, size),
             inactive_offset: inactive_offset.into(),

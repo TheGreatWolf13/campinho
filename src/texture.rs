@@ -21,17 +21,33 @@ impl TextureManager {
                 Ok(img) => img.into_rgba8(),
                 Err(e) => {
                     warn!("Couldn't load texture {:?}: {}", t, e);
-                    let mut img = RgbaImage::new(2, 2);
-                    img.get_pixel_mut(0, 0).0 = [255, 0, 255, 255];
-                    img.get_pixel_mut(0, 1).0 = [0, 0, 0, 255];
-                    img.get_pixel_mut(1, 0).0 = [0, 0, 0, 255];
-                    img.get_pixel_mut(1, 1).0 = [255, 0, 255, 255];
+                    let mut img = RgbaImage::new(512, 512);
+                    for x in 0..512 {
+                        for y in 0..512 {
+                            if x < 512 / 2 {
+                                if y < 512 / 2 {
+                                    img.get_pixel_mut(x, y).0 = [255, 0, 255, 255];
+                                } //
+                                else {
+                                    img.get_pixel_mut(x, y).0 = [0, 0, 0, 255];
+                                }
+                            } //
+                            else {
+                                if y < 512 / 2 {
+                                    img.get_pixel_mut(x, y).0 = [0, 0, 0, 255];
+                                } //
+                                else {
+                                    img.get_pixel_mut(x, y).0 = [255, 0, 255, 255];
+                                }
+                            }
+                        }
+                    }
                     img
                 }
             };
             let width = img.width();
             let height = img.height();
-            let pixels = img.into_raw().chunks_exact(4).map(|c| {
+            let pixels = img.into_raw().as_chunks::<4>().0.into_iter().map(|c| {
                 (c[0], c[1], c[2], c[3])
             }).collect::<Vec<_>>();
             let id = atlas.store_texture(display, &pixels, width, height);
@@ -54,4 +70,6 @@ impl TextureManager {
 pub enum TextureHandle {
     ButtonChar = 0,
     ButtonBrush,
+    ButtonClose,
+    ButtonSave,
 }
