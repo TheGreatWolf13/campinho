@@ -25,7 +25,7 @@ macro_rules! seq_literal {
 }
 
 #[macro_export]
-macro_rules! make_bitfield {
+macro_rules! impl_deref {
     ($ty:tt in $parent:tt => $name:ident) => {
         impl std::ops::Deref for $parent {
             type Target = $ty;

@@ -2,11 +2,13 @@
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
 use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};
-use crate::screen::{Component, Corner, InputAction, PositionAnchor, Screen, ScreenSize};
+use crate::screen::{Corner, InputAction, PositionAnchor, Screen, ScreenSize};
 use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
-use crate::{if_else, make_bitfield, Frame, VertexPosColour};
+use crate::{generate_component, if_else, impl_deref, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
+use borrow::PartialHelper;
+use borrow::{partial as p, True};
 use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
@@ -20,6 +22,8 @@ use std::time::Duration;
 
 const SCREEN_SCALE: f32 = 100.0;
 
+#[derive(borrow::Partial)]
+#[module(crate::arena)]
 pub(super) struct Arena {
     zoom_level: f32,
     vel: Vector2<f32>,
@@ -28,7 +32,7 @@ pub(super) struct Arena {
     zoom_timer: Duration,
     flags: Flags,
     last_cursor_pos: Point2<f32>,
-    components: Vec<Box<RefCell<dyn Component<Parent = Arena>>>>,
+    components: Vec<Box<RefCell<dyn Component>>>,
 }
 
 #[bitfield(u8)]
@@ -42,7 +46,7 @@ pub(super) struct Flags {
     __: u8,
 }
 
-make_bitfield!(Flags in Arena => flags);
+impl_deref!(Flags in Arena => flags);
 
 impl Screen for Arena {
     fn is_visible(&self) -> bool {
@@ -64,32 +68,30 @@ impl Screen for Arena {
     }
 
     fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction {
+        let mouse_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
+        let mut is_in_comp_hitbox = false;
+        let arena: &mut ArenaRef<Arena, True, &mut f32, &mut Vector2<f32>, &mut Point2<f32>, &mut Cell<FrustumHolder>, &mut Duration, &mut Flags, &mut Point2<f32>, &mut Vec<Box<RefCell<dyn Component>>>> = p!(&<mut *> self);
+        let (components, mut this) = arena.borrow_components();
+        for c in components {
+            let mut c = c.borrow_mut();
+            if c.is_visible() && c.bounds().contains(mouse_pos) {
+                if let InputAction::Consume = c.click_event(button, state, p!(&mut this)) {
+                    return InputAction::Consume;
+                }
+                is_in_comp_hitbox = true;
+            }
+        }
         match button {
             MouseButton::Middle => {
                 if state.is_pressed() {
-                    let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
-                    for c in &self.components {
-                        let c = c.borrow();
-                        if c.is_visible() && c.bounds().contains(cursor_pos) {
-                            return InputAction::Pass;
-                        }
+                    if !is_in_comp_hitbox {
+                        self.set_middle_mouse_pressed(true);
                     }
-                    self.set_middle_mouse_pressed(true);
                 } //
                 else {
                     self.set_middle_mouse_pressed(false);
                 }
                 InputAction::Consume
-            }
-            MouseButton::Left => {
-                let mouse_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
-                for c in &self.components {
-                    let mut c = c.borrow_mut();
-                    if c.is_visible() && c.bounds().contains(mouse_pos) && let InputAction::Consume = c.click_event(button, state) {
-                        return InputAction::Consume;
-                    }
-                }
-                InputAction::Pass
             }
             _ => InputAction::Pass,
         }
@@ -197,7 +199,7 @@ impl Screen for Arena {
 }
 
 #[derive(Copy, Clone)]
-enum FrustumHolder {
+pub enum FrustumHolder {
     None,
     ShouldCapture,
     Captured(Rect),
@@ -228,11 +230,19 @@ impl Arena {
             zoom_timer: Duration::from_secs(0),
             components: vec![
                 Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Corner::TopRight, (11.0, 23.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
-                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0, |button, _arena| {
+                    info!("Clicked on {:?}", button.texture);
+                }))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), 0, |button, _arena| {
+                    info!("Clicked on {:?}", button.texture);
+                }))),
                 Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3))),
-                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3, |button, _arena| {
+                    info!("Clicked on {:?}", button.texture);
+                }))),
+                Box::new(RefCell::new(MovingButton::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), 3, |button, _arena| {
+                    info!("Clicked on {:?}", button.texture);
+                }))),
             ],
         }
     }
@@ -377,6 +387,8 @@ impl Arena {
     }
 }
 
+generate_component!(&Arena, p!(&<mut *, components> Arena));
+
 struct DetectorComponent {
     bounds: Rect,
     anchor: PositionAnchor,
@@ -387,8 +399,6 @@ struct DetectorComponent {
 }
 
 impl Component for DetectorComponent {
-    type Parent = Arena;
-
     fn is_visible(&self) -> bool {
         if cfg!(debug_assertions) {
             self.visible
@@ -412,11 +422,11 @@ impl Component for DetectorComponent {
         None
     }
 
-    fn click_event(&mut self, _button: MouseButton, _state: ElementState) -> InputAction {
+    fn click_event(&mut self, _button: MouseButton, _state: ElementState, _parent: p!(&<mut *, components> Arena)) -> InputAction {
         InputAction::Pass
     }
 
-    fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize) {
+    fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
         self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
         let cursor = size.to_ui_scale(parent.last_cursor_pos, SCREEN_SCALE);
         if self.bounds.contains(cursor) {
@@ -470,6 +480,11 @@ impl DetectorComponent {
 }
 
 struct MovingButton {
+    inner: MovingButtonInner,
+    on_press: fn(&mut MovingButtonInner, p!(&<mut *, components> Arena)),
+}
+
+struct MovingButtonInner {
     anchor: PositionAnchor,
     bounds: Rect,
     inactive_offset: Vector2<f32>,
@@ -478,9 +493,9 @@ struct MovingButton {
     texture: TextureHandle,
 }
 
-impl Component for MovingButton {
-    type Parent = Arena;
+impl_deref!(MovingButtonInner in MovingButton => inner);
 
+impl Component for MovingButton {
     fn is_visible(&self) -> bool {
         self.visible
     }
@@ -497,11 +512,11 @@ impl Component for MovingButton {
         Some(CursorIcon::Pointer)
     }
 
-    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction {
+    fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> Arena)) -> InputAction {
         match button {
             MouseButton::Left => {
                 if !state.is_pressed() {
-                    info!("Clicked at {:?}", self.texture);
+                    (self.on_press)(&mut self.inner, parent);
                     InputAction::Consume
                 } //
                 else {
@@ -512,14 +527,14 @@ impl Component for MovingButton {
         }
     }
 
-    fn update(&mut self, _dt: Duration, parent: &Self::Parent, size: ScreenSize) {
+    fn update(&mut self, _dt: Duration, parent: &Arena, size: ScreenSize) {
         let animation = if let Some(detector) = parent.components.get(self.detector_index) && let Some(detector) = detector.borrow().downcast_ref::<DetectorComponent>() {
             1.0 - detector.get_animation().ease_out_quart()
         } //
         else {
             panic!("Couldn't find DetectorComponent at index {}", self.detector_index);
         };
-        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)) + animation * self.inactive_offset);
+        self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)) + animation * self.inactive_offset);
     }
 
     fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
@@ -541,16 +556,19 @@ impl Component for MovingButton {
 }
 
 impl MovingButton {
-    fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, detector_index: usize) -> Self {
+    fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, detector_index: usize, on_press: fn(&mut MovingButtonInner, p!(&<mut *, components> Arena))) -> Self {
         let pos = pos.into();
         let anchor = PositionAnchor::new(pos, anchor);
         Self {
-            texture,
-            anchor,
-            bounds: Rect::new(pos, size),
-            inactive_offset: inactive_offset.into(),
-            detector_index,
-            visible: true,
+            inner: MovingButtonInner {
+                texture,
+                anchor,
+                bounds: Rect::new(pos, size),
+                inactive_offset: inactive_offset.into(),
+                detector_index,
+                visible: true,
+            },
+            on_press,
         }
     }
 }

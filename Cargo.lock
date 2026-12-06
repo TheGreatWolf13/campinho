@@ -344,6 +344,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "borrow"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0008477b55ef33cb6bf445662b5ecb05a4b047c65cd61e3b2ecdf11cebac1cd"
+dependencies = [
+ "borrow-macro",
+ "tstr",
+]
+
+[[package]]
+name = "borrow-macro"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28eec5e0292d8ec95a6ce99c3f355376b90731b7f3dddf04b10fbd26c4d0d3b0"
+dependencies = [
+ "itertools",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "built"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -405,6 +427,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "bitfield-struct",
+ "borrow",
  "cgmath",
  "convert_case",
  "downcast-rs 2.0.2",
@@ -542,6 +565,15 @@ checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
  "getrandom 0.4.3",
  "tiny-keccak",
+]
+
+[[package]]
+name = "const_panic"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9603f79528ece8163c496f8932121cb36cfe46259e9c907bb3d8205139d7caa3"
+dependencies = [
+ "typewit",
 ]
 
 [[package]]
@@ -2803,10 +2835,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f568ed684112efae02e996f1320d284bacea7a106e3383a22b3ea198d8f2b11c"
 
 [[package]]
+name = "tstr"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d6a4932e348ddda2b0cc6384a3b4e3bca9b94a8a9631f53d0115607d6f2f5b2"
+dependencies = [
+ "const_panic",
+ "tstr_proc_macros",
+ "typewit",
+]
+
+[[package]]
+name = "tstr_proc_macros"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fad459dea5bb7c36d66edfa9a7062518af055bbe7288da10fb53f26f46e7d7b"
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
+name = "typewit"
+version = "1.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "214ca0b2191785cbc06209b9ca1861e048e39b5ba33574b3cedd58363d5bb5f6"
 
 [[package]]
 name = "unicode-ident"

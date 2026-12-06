@@ -2,9 +2,7 @@
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
 use crate::texture::TextureManager;
-use crate::util::Rect;
-use cgmath::{point2, Matrix4, Point2, Vector2};
-use downcast_rs::{impl_downcast, Downcast};
+use cgmath::{point2, Point2, Vector2};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::window::CursorIcon;
@@ -30,25 +28,28 @@ pub trait Screen {
     fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize);
 }
 
-pub trait Component: Downcast {
-    type Parent: Screen;
+#[macro_export]
+macro_rules! generate_component {
+    ($parent: ty, $inner: ty) => {
+        pub trait Component: downcast_rs::Downcast {
+            fn is_visible(&self) -> bool;
 
-    fn is_visible(&self) -> bool;
+            fn set_visible(&mut self, visible: bool);
 
-    fn set_visible(&mut self, visible: bool);
+            fn bounds(&self) -> Rect;
 
-    fn bounds(&self) -> Rect;
+            fn get_cursor(&self) -> Option<CursorIcon>;
 
-    fn get_cursor(&self) -> Option<CursorIcon>;
+            fn click_event(&mut self, button: MouseButton, state: ElementState, parent: $inner) -> InputAction;
 
-    fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction;
+            fn update(&mut self, dt: Duration, parent: $parent, size: ScreenSize);
 
-    fn update(&mut self, dt: Duration, parent: &Self::Parent, size: ScreenSize);
+            fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
+        }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
+        downcast_rs::impl_downcast!(Component);
+    };
 }
-
-impl_downcast!(Component assoc Parent);
 
 #[derive(Copy, Clone)]
 pub struct ScreenSize(f32, f32);
