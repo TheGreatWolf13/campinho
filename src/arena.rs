@@ -400,16 +400,16 @@ struct DetectorComponent {
 
 impl Component for DetectorComponent {
     fn is_visible(&self) -> bool {
-        if cfg!(debug_assertions) {
+        #[cfg(debug_assertions)] {
             self.visible
-        } //
-        else {
+        }
+        #[cfg(not(debug_assertions))] {
             false
         }
     }
 
     fn set_visible(&mut self, visible: bool) {
-        if cfg!(debug_assertions) {
+        #[cfg(debug_assertions)] {
             self.visible = visible;
         }
     }
