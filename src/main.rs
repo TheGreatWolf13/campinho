@@ -23,7 +23,7 @@ use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
 use glium::winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use glium::winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use glium::winit::window::{Icon, Window, WindowAttributes, WindowId};
+use glium::winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId};
 use glium::Display;
 use log::{debug, info};
 use oxideav_ico::{decode_all, select_best_fit};
@@ -63,6 +63,7 @@ impl ApplicationHandler for Campinho {
                 self.window.request_redraw();
                 let current_time = Instant::now();
                 self.arena.update(current_time - self.last_frame_time, self.window.inner_size().into());
+                self.window.set_cursor(self.arena.get_cursor(self.window.inner_size().into()).unwrap_or(CursorIcon::Default));
                 self.last_frame_time = current_time;
                 self.render();
                 self.accumulated_frame_time += Instant::now() - current_time;

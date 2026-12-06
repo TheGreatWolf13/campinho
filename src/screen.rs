@@ -7,6 +7,7 @@ use cgmath::{point2, Matrix4, Point2, Vector2};
 use downcast_rs::{impl_downcast, Downcast};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
+use glium::winit::window::CursorIcon;
 use std::time::Duration;
 
 pub trait Screen {
@@ -19,6 +20,8 @@ pub trait Screen {
     fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction;
 
     fn scroll_event(&mut self, delta: MouseScrollDelta) -> InputAction;
+
+    fn get_cursor(&self, size: ScreenSize) -> Option<CursorIcon>;
 
     fn keyboard_event(&mut self, event: KeyEvent) -> InputAction;
 
@@ -35,6 +38,8 @@ pub trait Component: Downcast {
     fn set_visible(&mut self, visible: bool);
 
     fn bounds(&self) -> Rect;
+
+    fn get_cursor(&self) -> Option<CursorIcon>;
 
     fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction;
 

@@ -12,6 +12,7 @@ use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::keyboard::{KeyCode, PhysicalKey};
+use glium::winit::window::CursorIcon;
 use glium::{Blend, DrawParameters};
 use log::info;
 use std::cell::{Cell, RefCell};
@@ -65,13 +66,26 @@ impl Screen for Arena {
     fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction {
         match button {
             MouseButton::Middle => {
-                self.set_middle_mouse_pressed(state.is_pressed());
+                if state.is_pressed() {
+                    let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
+                    for c in &self.components {
+                        let c = c.borrow();
+                        if c.is_visible() && c.bounds().contains(cursor_pos) {
+                            return InputAction::Pass;
+                        }
+                    }
+                    self.set_middle_mouse_pressed(true);
+                } //
+                else {
+                    self.set_middle_mouse_pressed(false);
+                }
                 InputAction::Consume
             }
             MouseButton::Left => {
+                let mouse_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
                 for c in &self.components {
                     let mut c = c.borrow_mut();
-                    if c.bounds().contains(size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE)) && let InputAction::Consume = c.click_event(button, state) {
+                    if c.is_visible() && c.bounds().contains(mouse_pos) && let InputAction::Consume = c.click_event(button, state) {
                         return InputAction::Consume;
                     }
                 }
@@ -100,6 +114,22 @@ impl Screen for Arena {
         else {
             InputAction::Pass
         }
+    }
+
+    fn get_cursor(&self, size: ScreenSize) -> Option<CursorIcon> {
+        if self.middle_mouse_pressed() {
+            return Some(CursorIcon::Grabbing);
+        }
+        let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
+        for c in &self.components {
+            let c = c.borrow();
+            if c.is_visible() && c.bounds().contains(cursor_pos) {
+                if let Some(cursor) = c.get_cursor() {
+                    return Some(cursor);
+                }
+            }
+        }
+        None
     }
 
     fn keyboard_event(&mut self, event: KeyEvent) -> InputAction {
@@ -378,6 +408,10 @@ impl Component for DetectorComponent {
         self.bounds
     }
 
+    fn get_cursor(&self) -> Option<CursorIcon> {
+        None
+    }
+
     fn click_event(&mut self, _button: MouseButton, _state: ElementState) -> InputAction {
         InputAction::Pass
     }
@@ -457,6 +491,10 @@ impl Component for MovingButton {
 
     fn bounds(&self) -> Rect {
         self.bounds
+    }
+
+    fn get_cursor(&self) -> Option<CursorIcon> {
+        Some(CursorIcon::Pointer)
     }
 
     fn click_event(&mut self, button: MouseButton, state: ElementState) -> InputAction {
