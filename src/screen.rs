@@ -25,7 +25,7 @@ pub trait Screen {
 
     fn update(&mut self, dt: Duration, size: ScreenSize);
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize);
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize);
 }
 
 #[macro_export]

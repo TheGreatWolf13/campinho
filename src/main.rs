@@ -21,7 +21,7 @@ use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
 use glium::glutin::surface::WindowSurface;
 use glium::winit::application::ApplicationHandler;
-use glium::winit::event::{DeviceEvent, DeviceId, WindowEvent};
+use glium::winit::event::WindowEvent;
 use glium::winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use glium::winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId};
 use glium::Display;
@@ -113,7 +113,7 @@ impl Campinho {
             self.draw_calls = 0;
         }
         let mut frame = self.frame_engine.start_frame();
-        self.arena.render(&mut frame, &self.shader_manager, &self.texture_manager, &self.font_system, self.window.inner_size().into());
+        self.arena.render(&mut frame, &self.shader_manager, &self.texture_manager, &mut self.font_system, self.window.inner_size().into());
         self.draw_calls += frame.draw_calls();
         self.fps += 1;
     }

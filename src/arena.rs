@@ -191,7 +191,7 @@ impl Screen for Arena {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize) {
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize) {
         frame.clear_colour(ColourU8(25, 25, 25, 255));
         self.draw_grid(frame, shaders, font, size);
         self.draw_ui(frame, shaders, textures, font, size);
@@ -247,7 +247,7 @@ impl Arena {
         }
     }
 
-    fn draw_ui(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, size: ScreenSize) {
+    fn draw_ui(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize) {
         let display = frame.display();
         let width = SCREEN_SCALE * size.aspect_ratio();
         let proj_matrix = ortho(
@@ -321,7 +321,7 @@ impl Arena {
         }
     }
 
-    fn draw_grid(&self, frame: &mut Frame, shaders: &ShaderManager, font: &FontSystem, size: ScreenSize) {
+    fn draw_grid(&self, frame: &mut Frame, shaders: &ShaderManager, font: &mut FontSystem, size: ScreenSize) {
         let aspect_ratio = size.aspect_ratio();
         let view_range = 8.0 * self.zoom_level;
         let proj_matrix = ortho(

@@ -12,7 +12,6 @@ use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
 use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
 use log::warn;
 use nohash_hasher::BuildNoHashHasher;
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 const SCALE: f32 = 1024.0;
@@ -20,9 +19,9 @@ const SCALE: f32 = 1024.0;
 pub struct FontSystem {
     glyph_shader: ShaderInstanced<GlyphVertex, InstanceGlyph, GlyphUniform<'static>>,
     font: PxScaleFont<FontVec>,
-    glyph_ids_and_advances: RefCell<HashMap<u32, (GlyphId, f32), BuildNoHashHasher<u32>>>,
-    atlas: RefCell<TextureAtlas>,
-    glyphs: RefCell<Vec<Option<BakedGlyph>>>,
+    glyph_ids_and_advances: HashMap<u32, (GlyphId, f32), BuildNoHashHasher<u32>>,
+    atlas: TextureAtlas,
+    glyphs: Vec<Option<BakedGlyph>>,
 }
 
 #[derive(Copy, Clone)]
@@ -49,7 +48,7 @@ impl FontSystem {
         let glyphs = {
             let mut vec = vec![];
             vec.resize_with(u16::MAX as usize + 1, || None);
-            RefCell::new(vec)
+            vec
         };
         let glyph_shader = {
             let vs = r#"
@@ -93,14 +92,14 @@ impl FontSystem {
         };
         Self {
             glyphs,
-            atlas: RefCell::new(TextureAtlas::new(display, UncompressedFloatFormat::U8, 256, 256, 8)),
+            atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8, 256, 256, 8),
             glyph_shader,
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
-            glyph_ids_and_advances: RefCell::new(HashMap::with_hasher(BuildNoHashHasher::new())),
+            glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
         }
     }
 
-    pub fn render_text(&self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
+    pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
         let display = frame.display();
         let mut batch = self.render_in_batch(colour, proj, view);
         let instance_buffer = {
@@ -112,26 +111,26 @@ impl FontSystem {
         batch.end_batch(frame, instance_buffer);
     }
 
-    pub fn render_in_batch<C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>>(&'_ self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
+    pub fn render_in_batch<C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>>(&'_ mut self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
         FontRenderBatch {
-            font: &self,
+            font: self,
             proj,
             view,
             colour,
         }
     }
 
-    fn bake_glyphs(&self, text: &str, display: &Display<WindowSurface>) -> f32 {
+    fn bake_glyphs(&mut self, text: &str, display: &Display<WindowSurface>) -> f32 {
         let mut x_span = 0.0;
         for c in text.chars() {
-            let (id, advance) = *self.glyph_ids_and_advances.borrow_mut().entry(c as u32).or_insert_with_key(|c| {
+            let (id, advance) = *self.glyph_ids_and_advances.entry(c as u32).or_insert_with_key(|c| {
                 let c = unsafe {
                     char::from_u32_unchecked(*c)
                 };
                 let id = self.font.glyph_id(c);
                 (id, self.font.h_advance(id))
             });
-            self.glyphs.borrow_mut()[id.0 as usize].get_or_insert_with(|| {
+            self.glyphs[id.0 as usize].get_or_insert_with(|| {
                 let glyph = self.font.outline_glyph(id.with_scale_and_position(PxScale::from(SCALE), point(0.0, 0.0)));
                 if let Some(glyph) = glyph {
                     let bounds = glyph.px_bounds();
@@ -142,7 +141,7 @@ impl FontSystem {
                         let px = y as usize * w + x as usize;
                         pixels[px] = (coverage * 255.0) as u8;
                     });
-                    let layer = self.atlas.borrow_mut().store_texture(display, &pixels, w as u32, h as u32);
+                    let layer = self.atlas.store_texture(display, &pixels, w as u32, h as u32);
                     Glyph(layer, bounds)
                 } //
                 else {
@@ -157,13 +156,13 @@ impl FontSystem {
         x_span
     }
 
-    pub fn width_and_height(&self, text: &str, scale: f32, display: &Display<WindowSurface>) -> (f32, f32) {
+    pub fn width_and_height(&mut self, text: &str, scale: f32, display: &Display<WindowSurface>) -> (f32, f32) {
         let x_spam = self.bake_glyphs(text, display) * (scale / SCALE / 2.0);
         let y_spam = scale / 2.0;
         (x_spam, y_spam)
     }
 
-    fn render_text_in_batch(&self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<InstanceGlyph>, display: &Display<WindowSurface>) {
+    fn render_text_in_batch(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<InstanceGlyph>, display: &Display<WindowSurface>) {
         let x_span = self.bake_glyphs(text, display);
         let scale = scale / SCALE / 2.0;
         let mut x = match hor_align {
@@ -177,13 +176,13 @@ impl FontSystem {
             VerticalAlignment::Bottom(y) => y,
         };
         for c in text.chars() {
-            let (id, advance) = self.glyph_ids_and_advances.borrow()[&(c as u32)];
-            let glyph = &self.glyphs.borrow()[id.0 as usize];
+            let (id, advance) = self.glyph_ids_and_advances[&(c as u32)];
+            let glyph = &self.glyphs[id.0 as usize];
             let glyph = glyph.as_ref().unwrap();
             if let Glyph(layer, bounds) = glyph {
                 {
-                    let x_size = bounds.width() / self.atlas.borrow().width() as f32;
-                    let y_size = bounds.height() / self.atlas.borrow().height() as f32;
+                    let x_size = bounds.width() / self.atlas.width() as f32;
+                    let y_size = bounds.height() / self.atlas.height() as f32;
                     stack.push(InstanceGlyph::new([x + bounds.min.x * scale, y - bounds.min.y * scale], [bounds.width() * scale, -bounds.height() * scale], [x_size, y_size], *layer));
                 }
             }
@@ -228,7 +227,7 @@ implement_vertex!(GlyphVertex, pos);
 implement_vertex!(InstanceGlyph, uv_scale, scale, offset, layer);
 
 pub struct FontRenderBatch<'font_system, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>> {
-    font: &'font_system FontSystem,
+    font: &'font_system mut FontSystem,
     proj: P,
     view: V,
     colour: C,
@@ -245,8 +244,7 @@ impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<
             params.blend = Blend::alpha_blending();
             params
         };
-        let atlas = self.font.atlas.borrow();
-        let sampler = atlas.sampler();
+        let sampler = self.font.atlas.sampler();
         let uniforms = GlyphUniform::new(self.proj, self.view, self.colour, sampler);
         let vertex_buffer = {
             let mut buffer = frame.glyph_vertex_buffer();
