@@ -1,3 +1,5 @@
+#![windows_subsystem = "windows"]
+
 mod arena;
 mod atlas;
 pub mod colour;
@@ -121,6 +123,7 @@ impl Campinho {
 }
 
 fn main() {
+    hide_console_window();
     unsafe {
         //SAFETY: called from a single threaded environment
         std::env::set_var("RUST_LOG", "debug");
@@ -143,6 +146,13 @@ fn main() {
         .build(&event_loop);
     let mut campinho = Campinho::new(window, display);
     event_loop.run_app(&mut campinho).unwrap();
+}
+
+fn hide_console_window() {
+    unsafe {
+        winapi::um::wincon::FreeConsole();
+        winapi::um::wincon::AttachConsole(winapi::um::wincon::ATTACH_PARENT_PROCESS);
+    };
 }
 
 #[derive(Embed)]
