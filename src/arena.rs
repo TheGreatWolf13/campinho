@@ -7,8 +7,8 @@ use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
 use crate::{generate_component, if_else, impl_deref, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
-use borrow::PartialHelper;
-use borrow::{partial as p, True};
+use borrow::partial as p;
+use borrow::{HasUsageTrackedFields, PartialHelper};
 use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
@@ -70,7 +70,8 @@ impl Screen for Arena {
     fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction {
         let mouse_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
         let mut is_in_comp_hitbox = false;
-        let arena: &mut ArenaRef<Arena, True, &mut f32, &mut Vector2<f32>, &mut Point2<f32>, &mut Cell<FrustumHolder>, &mut Duration, &mut Flags, &mut Point2<f32>, &mut Vec<Box<RefCell<dyn Component>>>> = p!(&<mut *> self);
+        let arena: p!(&<mut *, components> Arena) = p!(self);
+        arena.mark_all_fields_as_used();
         let (components, mut this) = arena.borrow_components();
         for c in components {
             let mut c = c.borrow_mut();
