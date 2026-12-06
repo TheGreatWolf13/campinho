@@ -110,9 +110,18 @@ impl Lerp for f32 {
     }
 }
 
+mod sealed {
+    pub trait Sealed {}
+}
+
+impl<T, E: Display> sealed::Sealed for Result<T, E> {}
+
 #[ext(ResultExt)]
 pub impl<T, E: Display> Result<T, E> {
-    fn throw_ok(self, message: &'static str) -> Option<T> {
+    fn throw_ok(self, message: &'static str) -> Option<T>
+    where
+        Self: sealed::Sealed,
+    {
         match self {
             Ok(ok) => Some(ok),
             Err(e) => {
@@ -123,9 +132,14 @@ pub impl<T, E: Display> Result<T, E> {
     }
 }
 
+impl<T> sealed::Sealed for Option<T> {}
+
 #[ext(OptionExt)]
 pub impl<T> Option<T> {
-    fn throw(self, message: &'static str) -> Option<T> {
+    fn throw(self, message: &'static str) -> Option<T>
+    where
+        Self: sealed::Sealed,
+    {
         match self {
             None => {
                 warn!("{}", message);
