@@ -1,5 +1,6 @@
 ﻿use cgmath::num_traits::Pow;
 use cgmath::{point2, Point2, Vector2};
+use easy_ext::ext;
 use log::warn;
 use std::fmt::Display;
 
@@ -109,17 +110,8 @@ impl Lerp for f32 {
     }
 }
 
-mod sealed {
-    pub trait Sealed {}
-}
-
-pub trait ResultThrow<T, E>: sealed::Sealed {
-    fn throw_ok(self, message: &'static str) -> Option<T>;
-}
-
-impl<T, E: Display> sealed::Sealed for Result<T, E> {}
-
-impl<T, E: Display> ResultThrow<T, E> for Result<T, E> {
+#[ext(ResultExt)]
+pub impl<T, E: Display> Result<T, E> {
     fn throw_ok(self, message: &'static str) -> Option<T> {
         match self {
             Ok(ok) => Some(ok),
@@ -131,13 +123,8 @@ impl<T, E: Display> ResultThrow<T, E> for Result<T, E> {
     }
 }
 
-pub trait OptionThrow<T>: sealed::Sealed {
-    fn throw(self, message: &'static str) -> Option<T>;
-}
-
-impl<T> sealed::Sealed for Option<T> {}
-
-impl<T> OptionThrow<T> for Option<T> {
+#[ext(OptionExt)]
+pub impl<T> Option<T> {
     fn throw(self, message: &'static str) -> Option<T> {
         match self {
             None => {

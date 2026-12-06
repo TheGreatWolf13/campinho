@@ -431,6 +431,7 @@ dependencies = [
  "cgmath",
  "convert_case",
  "downcast-rs 2.0.2",
+ "easy-ext",
  "env_logger",
  "frame-graph",
  "glium",
@@ -744,6 +745,12 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "easy-ext"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8072bec12b909b65aec01fa6518f387cfbf3427d4475409ad622898cd347522c"
 
 [[package]]
 name = "either"

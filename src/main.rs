@@ -15,7 +15,7 @@ use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
 use crate::screen::Screen;
 use crate::texture::TextureManager;
-use crate::util::{OptionThrow, ResultThrow};
+use crate::util::{OptionExt, ResultExt};
 use cgmath::Point2;
 use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
