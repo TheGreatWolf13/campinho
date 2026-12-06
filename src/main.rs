@@ -27,6 +27,7 @@ use glium::winit::window::{CursorIcon, Icon, Window, WindowAttributes, WindowId}
 use glium::Display;
 use log::{debug, info};
 use oxideav_ico::{decode_all, select_best_fit};
+use rust_embed::Embed;
 use std::time::{Duration, Instant};
 use try_block::try_block;
 
@@ -143,3 +144,7 @@ fn main() {
     let mut campinho = Campinho::new(window, display);
     event_loop.run_app(&mut campinho).unwrap();
 }
+
+#[derive(Embed)]
+#[folder = "res"]
+pub struct Assets;
