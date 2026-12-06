@@ -1,4 +1,5 @@
 ﻿use crate::colour::Colour;
+use crate::{vec2, vec4};
 use cgmath::{Point2, Vector2};
 use glium::buffer::WriteMapping;
 use glium::glutin::surface::WindowSurface;
@@ -11,13 +12,14 @@ use std::marker::PhantomData;
 
 #[derive(Copy, Clone)]
 pub struct VertexPos {
-    pub pos: [f32; 2],
+    pub pos: vec2!(f32),
 }
 
 impl VertexPos {
-    pub fn new(x: f32, y: f32) -> Self {
+    pub fn new(pos: impl Into<Point2<f32>>) -> Self {
+        let pos = pos.into();
         Self {
-            pos: [x, y],
+            pos: [pos.x, pos.y],
         }
     }
 }
@@ -26,8 +28,8 @@ impl VertexPos {
 
 #[derive(Copy, Clone)]
 pub struct VertexPosColour {
-    pub pos: [f32; 2],
-    pub colour: [f32; 4],
+    pub pos: vec2!(f32),
+    pub colour: vec4!(f32),
 }
 
 impl VertexPosColour {
@@ -44,8 +46,8 @@ impl VertexPosColour {
 
 #[derive(Copy, Clone)]
 pub struct VertexPosUv {
-    pub pos: [f32; 2],
-    pub uv: [f32; 2],
+    pub pos: vec2!(f32),
+    pub uv: vec2!(f32),
 }
 
 impl VertexPosUv {
@@ -63,9 +65,9 @@ impl VertexPosUv {
 
 #[derive(Copy, Clone)]
 pub struct InstanceLine {
-    pub scale: [f32; 2],
-    pub offset: [f32; 2],
-    pub colour: [f32; 4],
+    pub scale: vec2!(f32),
+    pub offset: vec2!(f32),
+    pub colour: vec4!(f32),
 }
 
 pub enum LineLength {
@@ -108,8 +110,8 @@ impl InstanceLine {
 
 #[derive(Copy, Clone)]
 pub struct InstanceQuadUv {
-    scale: [f32; 2],
-    offset: [f32; 2],
+    scale: vec2!(f32),
+    offset: vec2!(f32),
     layer: u32,
 }
 

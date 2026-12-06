@@ -133,10 +133,10 @@ impl ColourWheelManager {
             let mut buffer = frame.vertex_pos_buffer();
             let mut stack = buffer.stack();
             stack.push_many([
-                VertexPos::new(-25.0, -25.0),
-                VertexPos::new(25.0, -25.0),
-                VertexPos::new(-25.0, 25.0),
-                VertexPos::new(25.0, 25.0),
+                VertexPos::new((-25.0, -25.0)),
+                VertexPos::new((25.0, -25.0)),
+                VertexPos::new((-25.0, 25.0)),
+                VertexPos::new((25.0, 25.0)),
             ]);
             stack.finish()
         };

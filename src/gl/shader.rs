@@ -1,5 +1,5 @@
 ﻿use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, VertexPos, VertexPosColour, VertexPosUv};
-use crate::impl_uniforms;
+use crate::{impl_uniforms, mat4};
 use glium::glutin::surface::WindowSurface;
 use glium::texture::Texture2dArray;
 use glium::uniforms::{EmptyUniforms, Sampler, Uniforms, UniformsStorage};
@@ -171,10 +171,10 @@ pub type Uniform<U, R> = UniformsStorage<'static, U, R>;
 
 ///Uniform Proj View
 
-pub struct UniformProjView(Uniform<[[f32; 4]; 4], Uniform<[[f32; 4]; 4], EmptyUniforms>>);
+pub struct UniformProjView(Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>);
 
 impl UniformProjView {
-    pub fn new(proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) -> Self {
+    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32)) -> Self {
         Self(uniform! {
             proj: proj.into(),
             view: view.into(),
@@ -184,10 +184,10 @@ impl UniformProjView {
 
 ///Uniform Proj View Sampler
 
-pub struct UniformProjViewSampler<'sampler>(Uniform<Sampler<'sampler, Texture2dArray>, Uniform<[[f32; 4]; 4], Uniform<[[f32; 4]; 4], EmptyUniforms>>>);
+pub struct UniformProjViewSampler<'sampler>(Uniform<Sampler<'sampler, Texture2dArray>, Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>>);
 
 impl<'sampler> UniformProjViewSampler<'sampler> {
-    pub fn new(proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>, sampler: Sampler<'sampler, Texture2dArray>) -> Self {
+    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), sampler: Sampler<'sampler, Texture2dArray>) -> Self {
         Self(uniform! {
             proj: proj.into(),
             view: view.into(),

@@ -149,3 +149,33 @@ pub impl<T> Option<T> {
         }
     }
 }
+
+#[macro_export]
+macro_rules! vec2 {
+    (impl $ty:ty) => {
+        impl Into<[$ty; 2]>
+    };
+    ($ty:ty) => {
+        [$ty; 2]
+    };
+}
+
+#[macro_export]
+macro_rules! vec4 {
+    (impl $ty:ty) => {
+        impl Into<[$ty; 4]>
+    };
+    ($ty:ty) => {
+        [$ty; 4]
+    };
+}
+
+#[macro_export]
+macro_rules! mat4 {
+    (impl $ty:ty) => {
+        impl Into<[[$ty; 4]; 4]>
+    };
+    ($ty:ty) => {
+        [[$ty; 4]; 4]
+    };
+}
