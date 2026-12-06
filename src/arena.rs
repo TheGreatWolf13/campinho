@@ -156,8 +156,7 @@ impl Screen for Arena {
             PhysicalKey::Code(KeyCode::F4) if event.state.is_pressed() => {
                 if let FrustumHolder::None = self.frustum.get() {
                     self.frustum.set(FrustumHolder::ShouldCapture);
-                }
-                //
+                } //
                 else {
                     self.frustum.set(FrustumHolder::None);
                 }
