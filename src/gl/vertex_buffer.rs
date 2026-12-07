@@ -76,7 +76,7 @@ pub enum LineLength {
 }
 
 impl InstanceLine {
-    pub fn new(scale: impl Into<Point2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
+    pub fn new(scale: impl Into<Vector2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
         let scale = scale.into();
         let offset = offset.into();
         Self {

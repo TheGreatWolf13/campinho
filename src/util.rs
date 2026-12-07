@@ -27,6 +27,21 @@ macro_rules! seq_literal {
 
 #[macro_export]
 macro_rules! impl_deref {
+    (<($($gen_decl:tt)+)> $ty:ident <($($ty_args:tt)*)> in $parent:ident <($($parent_args:tt)*)> => $name:ident) => {
+        impl <$($gen_decl)+> std::ops::Deref for $parent <$($parent_args)*> {
+            type Target = $ty <$($ty_args)*>;
+
+            fn deref(&self) -> &Self::Target {
+                &self.$name
+            }
+        }
+
+        impl <$($gen_decl)+> std::ops::DerefMut for $parent <$($parent_args)*> {
+            fn deref_mut(&mut self) -> &mut Self::Target {
+                &mut self.$name
+            }
+        }
+    };
     ($ty:tt in $parent:tt => $name:ident) => {
         impl std::ops::Deref for $parent {
             type Target = $ty;
