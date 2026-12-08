@@ -30,8 +30,8 @@ pub trait Screen {
 
 #[macro_export]
 macro_rules! generate_component {
-    ($parent: ty, $inner: ty) => {
-        pub trait Component: downcast_rs::Downcast {
+    ($name:ident => $parent: ty, $inner: ty) => {
+        pub trait $name: downcast_rs::Downcast {
             fn is_visible(&self) -> bool;
 
             fn set_visible(&mut self, visible: bool);
@@ -47,7 +47,7 @@ macro_rules! generate_component {
             fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
         }
 
-        downcast_rs::impl_downcast!(Component);
+        downcast_rs::impl_downcast!($name);
     };
 }
 

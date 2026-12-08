@@ -1,4 +1,5 @@
-﻿use crate::colour::{Colour, ColourHex, ColourU8};
+﻿use crate::arena::char_side_panel::CharSidePanel;
+use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
 use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};
@@ -419,7 +420,7 @@ impl Arena {
     }
 }
 
-generate_component!(&Arena, p!(&<mut *, components> Arena));
+generate_component!(Component => &Arena, p!(&<mut *, components> Arena));
 
 struct DetectorComponent {
     bounds: Rect,
@@ -604,67 +605,84 @@ impl<const I: usize> MovingButton<I> {
     }
 }
 
-struct CharSidePanel {
-    anchor: PositionAnchor,
-    bounds: Rect,
-    visible: bool,
-}
+mod char_side_panel {
+    use super::*;
 
-impl CharSidePanel {
-    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>) -> Self {
-        let pos = pos.into();
-        Self {
-            anchor: PositionAnchor::new(pos, anchor),
-            bounds: Rect::new(pos, size),
-            visible: false,
+    #[derive(borrow::Partial)]
+    #[module(crate::arena::char_side_panel)]
+    pub(super) struct CharSidePanel {
+        anchor: PositionAnchor,
+        bounds: Rect,
+        visible: bool,
+        // components: [Box<RefCell<dyn InnerComponent>>; InnerComponents::COUNT],
+    }
+
+    impl CharSidePanel {
+        pub(super) fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>) -> Self {
+            let pos = pos.into();
+            Self {
+                anchor: PositionAnchor::new(pos, anchor),
+                bounds: Rect::new(pos, size),
+                visible: false,
+                // components,
+            }
         }
     }
-}
 
-impl Component for CharSidePanel {
-    fn is_visible(&self) -> bool {
-        self.visible
+    impl Component for CharSidePanel {
+        fn is_visible(&self) -> bool {
+            self.visible
+        }
+
+        fn set_visible(&mut self, visible: bool) {
+            self.visible = visible;
+        }
+
+        fn bounds(&self) -> Rect {
+            self.bounds
+        }
+
+        fn get_cursor(&self) -> Option<CursorIcon> {
+            None
+        }
+
+        fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> Arena)) -> InputAction {
+            InputAction::Pass
+        }
+
+        fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
+            self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
+        }
+
+        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            let vertex_buffer = frame.setup_line_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_line_buffer();
+                let mut stack = buffer.stack();
+                stack.push(InstanceLine::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
+                stack.finish()
+            };
+            frame.draw_indexed(
+                shaders.line(),
+                (vertex_buffer, instance_buffer),
+                NoIndices(TriangleStrip),
+                &UniformProjView::new(proj, view),
+                &DrawParameters {
+                    blend: Blend::alpha_blending(),
+                    ..DrawParameters::default()
+                },
+            );
+        }
     }
 
-    fn set_visible(&mut self, visible: bool) {
-        self.visible = visible;
+    #[derive(Copy, Clone, EnumCount, EnumIter)]
+    #[repr(u8)]
+    enum InnerComponents {
+        ButtonOk = 0,
+        ButtonCancel,
     }
 
-    fn bounds(&self) -> Rect {
-        self.bounds
-    }
-
-    fn get_cursor(&self) -> Option<CursorIcon> {
-        None
-    }
-
-    fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> Arena)) -> InputAction {
-        InputAction::Pass
-    }
-
-    fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
-        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
-    }
-
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-        let vertex_buffer = frame.setup_line_vertex_buffer();
-        let instance_buffer = {
-            let mut buffer = frame.instance_line_buffer();
-            let mut stack = buffer.stack();
-            stack.push(InstanceLine::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
-            stack.finish()
-        };
-        frame.draw_indexed(
-            shaders.line(),
-            (vertex_buffer, instance_buffer),
-            NoIndices(TriangleStrip),
-            &UniformProjView::new(proj, view),
-            &DrawParameters {
-                blend: Blend::alpha_blending(),
-                ..DrawParameters::default()
-            },
-        );
-    }
+    // generate_component!(InnerComponent => &CharSidePanel, p!(&<mut *, components> CharSidePanel));
 }
 
 #[derive(Copy, Clone, EnumCount, EnumIter)]
