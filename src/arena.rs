@@ -235,8 +235,11 @@ impl Arena {
                         Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1))))
                     }
                     Components::ButtonChar => {
-                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
-                            info!("Clicked on {:?}", button.texture);
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, arena| {
+                            button.visible = false;
+                            arena.components[Components::ButtonBrush as usize].borrow_mut().set_visible(false);
+                            arena.components[Components::SidePanelChar as usize].borrow_mut().set_visible(true);
+                            arena.mark_all_fields_as_used();
                         })))
                     }
                     Components::ButtonBrush => {
@@ -648,7 +651,7 @@ impl Component for CharSidePanel {
         let instance_buffer = {
             let mut buffer = frame.instance_line_buffer();
             let mut stack = buffer.stack();
-            stack.push(InstanceLine::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 127)));
+            stack.push(InstanceLine::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
             stack.finish()
         };
         frame.draw_indexed(
