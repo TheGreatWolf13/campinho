@@ -7,7 +7,7 @@ use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
 use crate::{generate_component, if_else, impl_deref, Frame, VertexPosColour};
 use bitfield_struct::bitfield;
-use borrow::{partial as p, partial};
+use borrow::partial as p;
 use borrow::{HasUsageTrackedFields, PartialHelper};
 use cgmath::{ortho, EuclideanSpace, Matrix4, Point2, Point3, Vector2, Vector3, Zero};
 use glium::index::NoIndices;
@@ -16,9 +16,13 @@ use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta}
 use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::winit::window::CursorIcon;
 use glium::{Blend, DrawParameters};
+use itertools::Itertools;
 use log::{error, info};
 use std::cell::{Cell, RefCell};
+use std::mem::MaybeUninit;
 use std::time::Duration;
+use strum::{EnumCount, IntoEnumIterator};
+use strum_macros::{EnumCount, EnumIter};
 
 const SCREEN_SCALE: f32 = 100.0;
 
@@ -32,7 +36,7 @@ pub(super) struct Arena {
     zoom_timer: Duration,
     flags: Flags,
     last_cursor_pos: Point2<f32>,
-    components: Vec<Box<RefCell<dyn Component>>>,
+    components: [Box<RefCell<dyn Component>>; Components::COUNT],
 }
 
 #[bitfield(u8)]
@@ -73,7 +77,7 @@ impl Screen for Arena {
         let arena: p!(&<mut *, components> Arena) = p!(self);
         arena.mark_all_fields_as_used();
         let (components, mut this) = arena.borrow_components();
-        for c in components {
+        for c in components.iter() {
             let mut c = c.borrow_mut();
             if c.is_visible() && c.bounds().contains(mouse_pos) {
                 if let InputAction::Consume = c.click_event(button, state, p!(&mut this)) {
@@ -124,7 +128,7 @@ impl Screen for Arena {
             return Some(CursorIcon::Grabbing);
         }
         let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
-        for c in &self.components {
+        for c in self.components.iter() {
             let c = c.borrow();
             if c.is_visible() && c.bounds().contains(cursor_pos) {
                 if let Some(cursor) = c.get_cursor() {
@@ -165,7 +169,7 @@ impl Screen for Arena {
             }
             #[cfg(debug_assertions)]
             PhysicalKey::Code(KeyCode::F3) if event.state.is_pressed() => {
-                for c in &self.components {
+                for c in self.components.iter() {
                     let mut c = c.borrow_mut();
                     if let Some(detector) = c.downcast_mut::<DetectorComponent>() {
                         detector.set_visible(!detector.is_visible());
@@ -186,7 +190,7 @@ impl Screen for Arena {
         self.vel *= self.zoom_level * 8.0;
         self.pos += self.vel * dt.as_secs_f32();
         self.zoom_timer = self.zoom_timer.saturating_sub(dt);
-        for c in &self.components {
+        for c in self.components.iter() {
             c.borrow_mut().update(dt, &self, size);
         }
     }
@@ -220,6 +224,46 @@ impl Arena {
             const NUM_BUTTONS: u32 = 2;
             (SCREEN_SCALE - NUM_BUTTONS as f32 * 10.0 - (NUM_BUTTONS - 1) as f32 * 1.0) / 2.0
         };
+        let components = {
+            let mut array = [const { MaybeUninit::uninit() }; Components::COUNT];
+            for (i, c) in Components::iter().enumerate() {
+                let comp: Box<RefCell<dyn Component>> = match c {
+                    Components::DetectorSideButtons => {
+                        Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Corner::TopRight, (11.0, 23.0), Duration::from_secs(1))))
+                    }
+                    Components::DetectorTopButtons => {
+                        Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1))))
+                    }
+                    Components::ButtonChar => {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
+                            info!("Clicked on {:?}", button.texture);
+                        })))
+                    }
+                    Components::ButtonBrush => {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
+                            info!("Clicked on {:?}", button.texture);
+                        })))
+                    }
+                    Components::ButtonClose => {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
+                            info!("Clicked on {:?}", button.texture);
+                        })))
+                    }
+                    Components::ButtonSave => {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
+                            info!("Clicked on {:?}", button.texture);
+                        })))
+                    }
+                    Components::SidePanelChar => {
+                        Box::new(RefCell::new(CharSidePanel::new((0.0, (100.0 - 20.0) / 2.0), Corner::TopRight, (20.0, 20.0))))
+                    }
+                };
+                array[i].write(comp);
+            }
+            array.into_iter().map(|c| unsafe {
+                c.assume_init()
+            }).next_array().unwrap()
+        };
         Self {
             pos: Point2::origin(),
             vel: Vector2::zero(),
@@ -228,22 +272,7 @@ impl Arena {
             flags: Flags::new(),
             frustum: Cell::new(FrustumHolder::None),
             zoom_timer: Duration::from_secs(0),
-            components: vec![
-                Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Corner::TopRight, (11.0, 23.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::<0>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
-                    info!("Clicked on {:?}", button.texture);
-                }))),
-                Box::new(RefCell::new(MovingButton::<0>::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
-                    info!("Clicked on {:?}", button.texture);
-                }))),
-                Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1)))),
-                Box::new(RefCell::new(MovingButton::<3>::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
-                    info!("Clicked on {:?}", button.texture);
-                }))),
-                Box::new(RefCell::new(MovingButton::<3>::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
-                    info!("Clicked on {:?}", button.texture);
-                }))),
-            ],
+            components,
         }
     }
 
@@ -578,6 +607,17 @@ struct CharSidePanel {
     visible: bool,
 }
 
+impl CharSidePanel {
+    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>) -> Self {
+        let pos = pos.into();
+        Self {
+            anchor: PositionAnchor::new(pos, anchor),
+            bounds: Rect::new(pos, size),
+            visible: false,
+        }
+    }
+}
+
 impl Component for CharSidePanel {
     fn is_visible(&self) -> bool {
         self.visible
@@ -622,4 +662,16 @@ impl Component for CharSidePanel {
             },
         );
     }
+}
+
+#[derive(Copy, Clone, EnumCount, EnumIter)]
+#[repr(u8)]
+enum Components {
+    DetectorSideButtons = 0,
+    DetectorTopButtons,
+    ButtonChar,
+    ButtonBrush,
+    ButtonClose,
+    ButtonSave,
+    SidePanelChar,
 }
