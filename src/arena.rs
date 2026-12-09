@@ -3,7 +3,7 @@ use crate::colour::{Colour, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
 use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};
-use crate::screen::{Corner, InputAction, PositionAnchor, Screen, ScreenSize};
+use crate::screen::{Alignment, InputAction, PositionAnchor, Screen, ScreenSize};
 use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
 use crate::{generate_component, if_else, impl_deref, Frame, VertexPosColour};
@@ -230,13 +230,13 @@ impl Arena {
             for (i, c) in Components::iter().enumerate() {
                 let comp: Box<RefCell<dyn Component>> = match c {
                     Components::DetectorSideButtons => {
-                        Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Corner::TopRight, (11.0, 23.0), Duration::from_secs(1))))
+                        Box::new(RefCell::new(DetectorComponent::new((0.0, RIGHT_PANEL_TOP - 1.0), Alignment::TopRight, (11.0, 23.0), Duration::from_secs(1))))
                     }
                     Components::DetectorTopButtons => {
-                        Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Corner::TopLeft, (23.0, 11.0), Duration::from_secs(1))))
+                        Box::new(RefCell::new(DetectorComponent::new((4.0, 0.0), Alignment::TopLeft, (23.0, 11.0), Duration::from_secs(1))))
                     }
                     Components::ButtonChar => {
-                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, arena| {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonChar, (0.0, RIGHT_PANEL_TOP), Alignment::TopRight, (10.0, 10.0), (10.0, 0.0), |button, arena| {
                             button.visible = false;
                             arena.components[Components::ButtonBrush as usize].borrow_mut().set_visible(false);
                             arena.components[Components::SidePanelChar as usize].borrow_mut().set_visible(true);
@@ -244,22 +244,22 @@ impl Arena {
                         })))
                     }
                     Components::ButtonBrush => {
-                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Corner::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorSideButtons as usize }>::new(TextureHandle::ButtonBrush, (0.0, RIGHT_PANEL_TOP + 11.0), Alignment::TopRight, (10.0, 10.0), (10.0, 0.0), |button, _arena| {
                             info!("Clicked on {:?}", button.texture);
                         })))
                     }
                     Components::ButtonClose => {
-                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonClose, (5.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonClose, (5.0, 0.0), Alignment::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
                             info!("Clicked on {:?}", button.texture);
                         })))
                     }
                     Components::ButtonSave => {
-                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Corner::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
+                        Box::new(RefCell::new(MovingButton::<{ Components::DetectorTopButtons as usize }>::new(TextureHandle::ButtonSave, (5.0 + 11.0, 0.0), Alignment::TopLeft, (10.0, 10.0), (0.0, 10.0), |button, _arena| {
                             info!("Clicked on {:?}", button.texture);
                         })))
                     }
                     Components::SidePanelChar => {
-                        Box::new(RefCell::new(CharSidePanel::new((0.0, (100.0 - 20.0) / 2.0), Corner::TopRight, (20.0, 20.0))))
+                        Box::new(RefCell::new(CharSidePanel::new((0.0, (100.0 - 20.0) / 2.0), Alignment::TopRight, (20.0, 20.0))))
                     }
                 };
                 array[i].write(comp);
@@ -460,7 +460,7 @@ impl Component for DetectorComponent {
     }
 
     fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
-        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
+        self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), Rect::new((0.0, 0.0), size.with_scale(SCREEN_SCALE))));
         let cursor = size.to_ui_scale(parent.last_cursor_pos, SCREEN_SCALE);
         if self.bounds.contains(cursor) {
             self.current_animation = (self.current_animation + dt).min(self.total_duration);
@@ -495,7 +495,7 @@ impl Component for DetectorComponent {
 }
 
 impl DetectorComponent {
-    fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, duration: Duration) -> Self {
+    fn new(pos: impl Into<Point2<f32>>, anchor: Alignment, size: impl Into<Vector2<f32>>, duration: Duration) -> Self {
         let pos = pos.into();
         Self {
             anchor: PositionAnchor::new(pos, anchor),
@@ -567,7 +567,7 @@ impl<const I: usize> Component for MovingButton<I> {
             error!("Couldn't find DetectorComponent at index {}", I);
             1.0
         };
-        self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)) + animation * self.inactive_offset);
+        self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), Rect::new((0.0, 0.0), size.with_scale(SCREEN_SCALE))) + animation * self.inactive_offset);
     }
 
     fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
@@ -589,7 +589,7 @@ impl<const I: usize> Component for MovingButton<I> {
 }
 
 impl<const I: usize> MovingButton<I> {
-    fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, on_press: fn(&mut MovingButtonInner<I>, p!(&<mut *, components> Arena))) -> Self {
+    fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Alignment, size: impl Into<Vector2<f32>>, inactive_offset: impl Into<Vector2<f32>>, on_press: fn(&mut MovingButtonInner<I>, p!(&<mut *, components> Arena))) -> Self {
         let pos = pos.into();
         let anchor = PositionAnchor::new(pos, anchor);
         Self {
@@ -614,17 +614,34 @@ mod char_side_panel {
         anchor: PositionAnchor,
         bounds: Rect,
         visible: bool,
-        // components: [Box<RefCell<dyn InnerComponent>>; InnerComponents::COUNT],
+        components: [Box<RefCell<dyn InnerComponent>>; InnerComponents::COUNT],
     }
 
     impl CharSidePanel {
-        pub(super) fn new(pos: impl Into<Point2<f32>>, anchor: Corner, size: impl Into<Vector2<f32>>) -> Self {
+        pub(super) fn new(pos: impl Into<Point2<f32>>, anchor: Alignment, size: impl Into<Vector2<f32>>) -> Self {
             let pos = pos.into();
+            let components = {
+                let mut array = [const { MaybeUninit::uninit() }; InnerComponents::COUNT];
+                for (i, c) in InnerComponents::iter().enumerate() {
+                    let comp: Box<RefCell<dyn InnerComponent>> = match c {
+                        InnerComponents::ButtonOk => {
+                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonOk, (2.5, 2.5), Alignment::TopRight, (5.0, 5.0), |button, parent| {})))
+                        }
+                        InnerComponents::ButtonCancel => {
+                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonCancel, (2.5, 2.5), Alignment::TopLeft, (5.0, 5.0), |button, parent| {})))
+                        }
+                    };
+                    array[i].write(comp);
+                }
+                array.into_iter().map(|x| unsafe {
+                    x.assume_init()
+                }).next_array().unwrap()
+            };
             Self {
                 anchor: PositionAnchor::new(pos, anchor),
                 bounds: Rect::new(pos, size),
                 visible: false,
-                // components,
+                components,
             }
         }
     }
@@ -646,15 +663,26 @@ mod char_side_panel {
             None
         }
 
-        fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> Arena)) -> InputAction {
+        fn click_event(&mut self, button: MouseButton, state: ElementState, _parent: p!(&<mut *, components> Arena)) -> InputAction {
+            let char_side_panel: p!(&<mut *, components> CharSidePanel) = p!(self);
+            let (components, mut char_side_panel) = char_side_panel.borrow_components();
+            for c in components {
+                let mut c = c.borrow_mut();
+                if let InputAction::Consume = c.click_event(button, state, p!(char_side_panel)) {
+                    return InputAction::Consume;
+                }
+            }
             InputAction::Pass
         }
 
         fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
-            self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), size.with_scale(SCREEN_SCALE)));
+            self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), Rect::new((0.0, 0.0), size.with_scale(SCREEN_SCALE))));
+            for c in &self.components {
+                c.borrow_mut().update(dt, &self, size);
+            }
         }
 
-        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
             let vertex_buffer = frame.setup_line_vertex_buffer();
             let instance_buffer = {
                 let mut buffer = frame.instance_line_buffer();
@@ -672,6 +700,9 @@ mod char_side_panel {
                     ..DrawParameters::default()
                 },
             );
+            for c in &self.components {
+                c.borrow().render(frame, shaders, textures, font, proj, view);
+            }
         }
     }
 
@@ -682,7 +713,91 @@ mod char_side_panel {
         ButtonCancel,
     }
 
-    // generate_component!(InnerComponent => &CharSidePanel, p!(&<mut *, components> CharSidePanel));
+    generate_component!(InnerComponent => &CharSidePanel, p!(&<mut *, components> CharSidePanel));
+
+    struct Button {
+        inner: ButtonInner,
+        on_press: fn(&mut ButtonInner, p!(&<mut *, components> CharSidePanel)),
+    }
+
+    struct ButtonInner {
+        anchor: PositionAnchor,
+        bounds: Rect,
+        visible: bool,
+        texture: TextureHandle,
+    }
+
+    impl_deref!(ButtonInner in Button => inner);
+
+    impl InnerComponent for Button {
+        fn is_visible(&self) -> bool {
+            self.visible
+        }
+
+        fn set_visible(&mut self, visible: bool) {
+            self.visible = visible;
+        }
+
+        fn bounds(&self) -> Rect {
+            self.bounds
+        }
+
+        fn get_cursor(&self) -> Option<CursorIcon> {
+            Some(CursorIcon::Pointer)
+        }
+
+        fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> CharSidePanel)) -> InputAction {
+            match button {
+                MouseButton::Left => {
+                    if !state.is_pressed() {
+                        (self.on_press)(&mut self.inner, parent);
+                        InputAction::Consume
+                    } //
+                    else {
+                        InputAction::Pass
+                    }
+                }
+                _ => InputAction::Pass
+            }
+        }
+
+        fn update(&mut self, _dt: Duration, parent: &CharSidePanel, _size: ScreenSize) {
+            self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), parent.bounds));
+        }
+
+        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            let vertex_buffer = frame.setup_texture_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_quad_uv_buffer();
+                let mut stack = buffer.stack();
+                stack.push_many([
+                    InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32),
+                ]);
+                stack.finish()
+            };
+            let draw_params = DrawParameters {
+                blend: Blend::alpha_blending(),
+                ..DrawParameters::default()
+            };
+            frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &draw_params);
+        }
+    }
+
+    impl Button {
+        fn new(texture: TextureHandle, pos: impl Into<Point2<f32>>, anchor: Alignment, size: impl Into<Vector2<f32>>, on_press: fn(&mut ButtonInner, p!(&<mut *, components> CharSidePanel))) -> Self {
+            let pos = pos.into();
+            let anchor = PositionAnchor::new(pos, anchor);
+            Self {
+                inner: ButtonInner {
+                    texture,
+                    anchor,
+                    bounds: Rect::new(pos, size),
+                    visible: true,
+                },
+                on_press,
+            }
+        }
+    }
 }
 
 #[derive(Copy, Clone, EnumCount, EnumIter)]

@@ -2,7 +2,8 @@
 use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
 use crate::texture::TextureManager;
-use cgmath::{point2, Point2, Vector2};
+use crate::util::Rect;
+use cgmath::{point2, EuclideanSpace, Point2, Vector2};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::window::CursorIcon;
@@ -67,8 +68,8 @@ impl ScreenSize {
         self.1
     }
 
-    pub fn with_scale(&self, scale: f32) -> Self {
-        Self(scale * self.aspect_ratio(), scale)
+    pub fn with_scale(&self, scale: f32) -> Vector2<f32> {
+        (scale * self.aspect_ratio(), scale).into()
     }
 
     pub fn to_ui_scale(&self, pos: impl Into<Point2<f32>>, scale: f32) -> Point2<f32> {
@@ -93,7 +94,7 @@ pub enum InputAction {
 }
 
 #[derive(Copy, Clone)]
-pub enum Corner {
+pub enum Alignment {
     BottomLeft,
     BottomRight,
     TopLeft,
@@ -101,19 +102,20 @@ pub enum Corner {
 }
 
 #[derive(Copy, Clone)]
-pub struct PositionAnchor(Point2<f32>, Corner);
+pub struct PositionAnchor(Point2<f32>, Alignment);
 
 impl PositionAnchor {
-    pub fn new(anchor: impl Into<Point2<f32>>, corner: Corner) -> Self {
+    pub fn new(anchor: impl Into<Point2<f32>>, corner: Alignment) -> Self {
         Self(anchor.into(), corner)
     }
 
-    pub fn get_absolute_pos(&self, size: Vector2<f32>, screen_size: ScreenSize) -> Point2<f32> {
-        match self.1 {
-            Corner::BottomLeft => self.0,
-            Corner::BottomRight => point2(screen_size.width() - size.x - self.0.x, self.0.y),
-            Corner::TopLeft => point2(self.0.x, screen_size.height() - size.y - self.0.y),
-            Corner::TopRight => point2(screen_size.width() - size.x - self.0.x, screen_size.height() - size.y - self.0.y),
-        }
+    pub fn get_absolute_pos(&self, size: Vector2<f32>, container_bounds: Rect) -> Point2<f32> {
+        let pos = match self.1 {
+            Alignment::BottomLeft => self.0,
+            Alignment::BottomRight => point2(container_bounds.width() - size.x - self.0.x, self.0.y),
+            Alignment::TopLeft => point2(self.0.x, container_bounds.height() - size.y - self.0.y),
+            Alignment::TopRight => point2(container_bounds.width() - size.x - self.0.x, container_bounds.height() - size.y - self.0.y),
+        };
+        pos + container_bounds.pos().to_vec()
     }
 }

@@ -85,4 +85,6 @@ pub enum TextureHandle {
     ButtonBrush,
     ButtonClose,
     ButtonSave,
+    ButtonOk,
+    ButtonCancel,
 }
