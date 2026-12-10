@@ -73,15 +73,15 @@ impl Screen for Arena {
     }
 
     fn click_event(&mut self, button: MouseButton, state: ElementState, size: ScreenSize) -> InputAction {
-        let mouse_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
+        let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
         let mut is_in_comp_hitbox = false;
         let arena: p!(&<mut *, components> Arena) = p!(self);
         arena.mark_all_fields_as_used();
-        let (components, mut this) = arena.borrow_components();
+        let (components, mut arena) = arena.borrow_components();
         for c in components.iter() {
             let mut c = c.borrow_mut();
-            if c.is_visible() && c.bounds().contains(mouse_pos) {
-                if let InputAction::Consume = c.click_event(button, state, p!(&mut this)) {
+            if c.is_visible() && c.bounds().contains(cursor_pos) {
+                if let InputAction::Consume = c.click_event(button, state, cursor_pos, p!(&mut arena)) {
                     return InputAction::Consume;
                 }
                 is_in_comp_hitbox = true;
@@ -131,10 +131,8 @@ impl Screen for Arena {
         let cursor_pos = size.to_ui_scale(self.last_cursor_pos, SCREEN_SCALE);
         for c in self.components.iter() {
             let c = c.borrow();
-            if c.is_visible() && c.bounds().contains(cursor_pos) {
-                if let Some(cursor) = c.get_cursor() {
-                    return Some(cursor);
-                }
+            if c.is_visible() && c.bounds().contains(cursor_pos) && let Some(cursor) = c.get_cursor(cursor_pos) {
+                return Some(cursor);
             }
         }
         None
@@ -193,6 +191,10 @@ impl Screen for Arena {
         self.zoom_timer = self.zoom_timer.saturating_sub(dt);
         for c in self.components.iter() {
             c.borrow_mut().update(dt, &self, size);
+        }
+        if !self.components[Components::SidePanelChar as usize].borrow().is_visible() {
+            self.components[Components::ButtonChar as usize].borrow_mut().set_visible(true);
+            self.components[Components::ButtonBrush as usize].borrow_mut().set_visible(true);
         }
     }
 
@@ -451,11 +453,11 @@ impl Component for DetectorComponent {
         self.bounds
     }
 
-    fn get_cursor(&self) -> Option<CursorIcon> {
+    fn get_cursor(&self, _cursor_pos: Point2<f32>) -> Option<CursorIcon> {
         None
     }
 
-    fn click_event(&mut self, _button: MouseButton, _state: ElementState, _parent: p!(&<mut *, components> Arena)) -> InputAction {
+    fn click_event(&mut self, _button: MouseButton, _state: ElementState, _cursor_pos: Point2<f32>, _parent: p!(&<mut *, components> Arena)) -> InputAction {
         InputAction::Pass
     }
 
@@ -540,11 +542,11 @@ impl<const I: usize> Component for MovingButton<I> {
         self.bounds
     }
 
-    fn get_cursor(&self) -> Option<CursorIcon> {
+    fn get_cursor(&self, _cursor_pos: Point2<f32>) -> Option<CursorIcon> {
         Some(CursorIcon::Pointer)
     }
 
-    fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> Arena)) -> InputAction {
+    fn click_event(&mut self, button: MouseButton, state: ElementState, _cursor_pos: Point2<f32>, parent: p!(&<mut *, components> Arena)) -> InputAction {
         match button {
             MouseButton::Left => {
                 if !state.is_pressed() {
@@ -625,10 +627,14 @@ mod char_side_panel {
                 for (i, c) in InnerComponents::iter().enumerate() {
                     let comp: Box<RefCell<dyn InnerComponent>> = match c {
                         InnerComponents::ButtonOk => {
-                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonOk, (2.5, 2.5), Alignment::TopRight, (5.0, 5.0), |button, parent| {})))
+                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonOk, (3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
+                                info!("Clicked ok!");
+                            })))
                         }
                         InnerComponents::ButtonCancel => {
-                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonCancel, (2.5, 2.5), Alignment::TopLeft, (5.0, 5.0), |button, parent| {})))
+                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonCancel, (-3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
+                                **parent.visible = false;
+                            })))
                         }
                     };
                     array[i].write(comp);
@@ -659,23 +665,29 @@ mod char_side_panel {
             self.bounds
         }
 
-        fn get_cursor(&self) -> Option<CursorIcon> {
+        fn get_cursor(&self, cursor_pos: Point2<f32>) -> Option<CursorIcon> {
+            for c in &self.components {
+                let c = c.borrow();
+                if c.is_visible() && c.bounds().contains(cursor_pos) && let Some(cursor) = c.get_cursor(cursor_pos) {
+                    return Some(cursor);
+                }
+            }
             None
         }
 
-        fn click_event(&mut self, button: MouseButton, state: ElementState, _parent: p!(&<mut *, components> Arena)) -> InputAction {
+        fn click_event(&mut self, button: MouseButton, state: ElementState, cursor_pos: Point2<f32>, _parent: p!(&<mut *, components> Arena)) -> InputAction {
             let char_side_panel: p!(&<mut *, components> CharSidePanel) = p!(self);
             let (components, mut char_side_panel) = char_side_panel.borrow_components();
             for c in components {
                 let mut c = c.borrow_mut();
-                if let InputAction::Consume = c.click_event(button, state, p!(char_side_panel)) {
+                if c.is_visible() && c.bounds().contains(cursor_pos) && let InputAction::Consume = c.click_event(button, state, cursor_pos, p!(char_side_panel)) {
                     return InputAction::Consume;
                 }
             }
             InputAction::Pass
         }
 
-        fn update(&mut self, dt: Duration, parent: &Arena, size: ScreenSize) {
+        fn update(&mut self, dt: Duration, _parent: &Arena, size: ScreenSize) {
             self.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), Rect::new((0.0, 0.0), size.with_scale(SCREEN_SCALE))));
             for c in &self.components {
                 c.borrow_mut().update(dt, &self, size);
@@ -701,7 +713,9 @@ mod char_side_panel {
                 },
             );
             for c in &self.components {
-                c.borrow().render(frame, shaders, textures, font, proj, view);
+                if c.borrow().is_visible() {
+                    c.borrow().render(frame, shaders, textures, font, proj, view);
+                }
             }
         }
     }
@@ -723,7 +737,6 @@ mod char_side_panel {
     struct ButtonInner {
         anchor: PositionAnchor,
         bounds: Rect,
-        visible: bool,
         texture: TextureHandle,
     }
 
@@ -731,22 +744,22 @@ mod char_side_panel {
 
     impl InnerComponent for Button {
         fn is_visible(&self) -> bool {
-            self.visible
+            true
         }
 
-        fn set_visible(&mut self, visible: bool) {
-            self.visible = visible;
+        fn set_visible(&mut self, _visible: bool) {
+            //Do nothing
         }
 
         fn bounds(&self) -> Rect {
             self.bounds
         }
 
-        fn get_cursor(&self) -> Option<CursorIcon> {
+        fn get_cursor(&self, _cursor_pos: Point2<f32>) -> Option<CursorIcon> {
             Some(CursorIcon::Pointer)
         }
 
-        fn click_event(&mut self, button: MouseButton, state: ElementState, parent: p!(&<mut *, components> CharSidePanel)) -> InputAction {
+        fn click_event(&mut self, button: MouseButton, state: ElementState, _cursor_pos: Point2<f32>, parent: p!(&<mut *, components> CharSidePanel)) -> InputAction {
             match button {
                 MouseButton::Left => {
                     if !state.is_pressed() {
@@ -775,11 +788,7 @@ mod char_side_panel {
                 ]);
                 stack.finish()
             };
-            let draw_params = DrawParameters {
-                blend: Blend::alpha_blending(),
-                ..DrawParameters::default()
-            };
-            frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &draw_params);
+            frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &DrawParameters::default());
         }
     }
 
@@ -792,7 +801,6 @@ mod char_side_panel {
                     texture,
                     anchor,
                     bounds: Rect::new(pos, size),
-                    visible: true,
                 },
                 on_press,
             }

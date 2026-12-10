@@ -3,7 +3,7 @@ use crate::gl::frame::Frame;
 use crate::gl::shader::ShaderManager;
 use crate::texture::TextureManager;
 use crate::util::Rect;
-use cgmath::{point2, EuclideanSpace, Point2, Vector2};
+use cgmath::{point2, Point2, Vector2};
 use glium::winit::dpi::PhysicalSize;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::window::CursorIcon;
@@ -39,9 +39,9 @@ macro_rules! generate_component {
 
             fn bounds(&self) -> Rect;
 
-            fn get_cursor(&self) -> Option<CursorIcon>;
+            fn get_cursor(&self, cursor_pos: Point2<f32>) -> Option<CursorIcon>;
 
-            fn click_event(&mut self, button: MouseButton, state: ElementState, parent: $inner) -> InputAction;
+            fn click_event(&mut self, button: MouseButton, state: ElementState, cursor_pos: Point2<f32>, parent: $inner) -> InputAction;
 
             fn update(&mut self, dt: Duration, parent: $parent, size: ScreenSize);
 
@@ -96,8 +96,13 @@ pub enum InputAction {
 #[derive(Copy, Clone)]
 pub enum Alignment {
     BottomLeft,
+    BottomCentre,
     BottomRight,
+    MiddleLeft,
+    MiddleCentre,
+    MiddleRight,
     TopLeft,
+    TopCentre,
     TopRight,
 }
 
@@ -110,12 +115,16 @@ impl PositionAnchor {
     }
 
     pub fn get_absolute_pos(&self, size: Vector2<f32>, container_bounds: Rect) -> Point2<f32> {
-        let pos = match self.1 {
-            Alignment::BottomLeft => self.0,
-            Alignment::BottomRight => point2(container_bounds.width() - size.x - self.0.x, self.0.y),
-            Alignment::TopLeft => point2(self.0.x, container_bounds.height() - size.y - self.0.y),
-            Alignment::TopRight => point2(container_bounds.width() - size.x - self.0.x, container_bounds.height() - size.y - self.0.y),
+        let x = match self.1 {
+            Alignment::BottomLeft | Alignment::MiddleLeft | Alignment::TopLeft => container_bounds.min().x + self.0.x,
+            Alignment::BottomCentre | Alignment::MiddleCentre | Alignment::TopCentre => container_bounds.min().x + container_bounds.width() / 2.0 - size.x / 2.0 + self.0.x,
+            Alignment::BottomRight | Alignment::MiddleRight | Alignment::TopRight => container_bounds.max().x - size.x - self.0.x,
         };
-        pos + container_bounds.pos().to_vec()
+        let y = match self.1 {
+            Alignment::BottomLeft | Alignment::BottomCentre | Alignment::BottomRight => container_bounds.min().y + self.0.y,
+            Alignment::MiddleLeft | Alignment::MiddleCentre | Alignment::MiddleRight => container_bounds.min().y + container_bounds.height() / 2.0 - size.y / 2.0 + self.0.y,
+            Alignment::TopLeft | Alignment::TopCentre | Alignment::TopRight => container_bounds.max().y - size.y - self.0.y,
+        };
+        point2(x, y)
     }
 }
