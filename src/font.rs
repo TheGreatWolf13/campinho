@@ -3,7 +3,7 @@ use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
 use crate::gl::shader::ShaderInstanced;
 use crate::gl::vertex_buffer::{BufferMark, WritableVertexBufferStack};
-use crate::{impl_uniforms, Frame};
+use crate::{impl_uniforms, mat4, vec2, vec4, Frame};
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, PxScaleFont, Rect, ScaleFont};
 use glium::glutin::surface::WindowSurface;
 use glium::index::{NoIndices, PrimitiveType};
@@ -99,7 +99,7 @@ impl FontSystem {
         }
     }
 
-    pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
+    pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour::Trait, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
         let display = frame.display();
         let mut batch = self.render_in_batch(colour, proj, view);
         let instance_buffer = {
@@ -111,7 +111,7 @@ impl FontSystem {
         batch.end_batch(frame, instance_buffer);
     }
 
-    pub fn render_in_batch<C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>>(&'_ mut self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
+    pub fn render_in_batch<C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>>(&'_ mut self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
         FontRenderBatch {
             font: self,
             proj,
@@ -207,13 +207,13 @@ impl GlyphVertex {
 #[derive(Copy, Clone)]
 pub struct InstanceGlyph {
     layer: u32,
-    uv_scale: [f32; 2],
-    scale: [f32; 2],
-    offset: [f32; 2],
+    uv_scale: vec2!(f32),
+    scale: vec2!(f32),
+    offset: vec2!(f32),
 }
 
 impl InstanceGlyph {
-    fn new(offset: [f32; 2], scale: [f32; 2], uv_scale: [f32; 2], layer: u32) -> Self {
+    fn new(offset: vec2!(f32), scale: vec2!(f32), uv_scale: vec2!(f32), layer: u32) -> Self {
         Self {
             layer,
             uv_scale,
@@ -226,14 +226,14 @@ impl InstanceGlyph {
 implement_vertex!(GlyphVertex, pos);
 implement_vertex!(InstanceGlyph, uv_scale, scale, offset, layer);
 
-pub struct FontRenderBatch<'font_system, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>> {
+pub struct FontRenderBatch<'font_system, C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>> {
     font: &'font_system mut FontSystem,
     proj: P,
     view: V,
     colour: C,
 }
 
-impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<[[f32; 4]; 4]>> FontRenderBatch<'font_system, C, P, V> {
+impl<'font_system, 'frame, 'display, C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>> FontRenderBatch<'font_system, C, P, V> {
     pub fn render_text(&mut self, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, stack: &mut WritableVertexBufferStack<InstanceGlyph>, display: &Display<WindowSurface>) {
         self.font.render_text_in_batch(text, hor_align, ver_align, scale, stack, display);
     }
@@ -267,10 +267,10 @@ impl<'font_system, 'frame, 'display, C: Colour, P: Into<[[f32; 4]; 4]>, V: Into<
     }
 }
 
-pub struct GlyphUniform<'sampler>(UniformsStorage<'static, Sampler<'sampler, Texture2dArray>, UniformsStorage<'static, [f32; 4], UniformsStorage<'static, [[f32; 4]; 4], UniformsStorage<'static, [[f32; 4]; 4], EmptyUniforms>>>>);
+pub struct GlyphUniform<'sampler>(UniformsStorage<'static, Sampler<'sampler, Texture2dArray>, UniformsStorage<'static, vec4!(f32), UniformsStorage<'static, mat4!(f32), UniformsStorage<'static, mat4!(f32), EmptyUniforms>>>>);
 
 impl<'sampler> GlyphUniform<'sampler> {
-    pub fn new(proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>, colour: impl Colour, sampler: Sampler<'sampler, Texture2dArray>) -> Self {
+    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), colour: impl Colour::Trait, sampler: Sampler<'sampler, Texture2dArray>) -> Self {
         Self(uniform! {
             proj: proj.into(),
             view: view.into(),

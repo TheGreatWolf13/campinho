@@ -1,5 +1,5 @@
 ﻿use crate::arena::char_side_panel::CharSidePanel;
-use crate::colour::{Colour, ColourHex, ColourU8};
+use crate::colour::{Colour::Trait, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
 use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};

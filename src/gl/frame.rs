@@ -47,7 +47,7 @@ pub struct Frame<'display, 'buffer> {
 }
 
 impl<'display, 'buffer> Frame<'display, 'buffer> {
-    pub fn clear_colour(&mut self, colour: impl Colour) {
+    pub fn clear_colour(&mut self, colour: impl Colour::Trait) {
         self.frame.clear_color_srgb(colour.r(), colour.g(), colour.b(), colour.a());
     }
 

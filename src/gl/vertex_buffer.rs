@@ -33,7 +33,7 @@ pub struct VertexPosColour {
 }
 
 impl VertexPosColour {
-    pub fn new(pos: impl Into<Point2<f32>>, color: impl Colour) -> Self {
+    pub fn new(pos: impl Into<Point2<f32>>, color: impl Colour::Trait) -> Self {
         let pos = pos.into();
         Self {
             pos: [pos.x, pos.y],
@@ -76,7 +76,7 @@ pub enum LineLength {
 }
 
 impl InstanceLine {
-    pub fn new(scale: impl Into<Vector2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
+    pub fn new(scale: impl Into<Vector2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour::Trait) -> Self {
         let scale = scale.into();
         let offset = offset.into();
         Self {
@@ -86,7 +86,7 @@ impl InstanceLine {
         }
     }
 
-    pub fn line(length: LineLength, thickness: f32, offset: impl Into<Point2<f32>>, colour: impl Colour) -> Self {
+    pub fn line(length: LineLength, thickness: f32, offset: impl Into<Point2<f32>>, colour: impl Colour::Trait) -> Self {
         let mut offset = offset.into();
         offset.x -= thickness / 2.0;
         offset.y -= thickness / 2.0;

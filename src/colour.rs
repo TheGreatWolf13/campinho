@@ -8,8 +8,9 @@ use glium::index::PrimitiveType::TriangleStrip;
 use glium::uniforms::EmptyUniforms;
 use glium::{uniform, Blend, Display, DrawParameters};
 use super_seq_macro::seq;
+use supertrait::*;
 
-fn hsv_to_rgb(hsv: (f32, f32, f32)) -> (f32, f32, f32) {
+const fn hsv_to_rgb(hsv: (f32, f32, f32)) -> (f32, f32, f32) {
     let chroma = hsv.2 * hsv.1;
     let x = chroma * (1.0 - ((hsv.0 / 60.0) % 2.0 - 1.0).abs());
     let m = hsv.2 - chroma;
@@ -34,20 +35,21 @@ fn hsv_to_rgb(hsv: (f32, f32, f32)) -> (f32, f32, f32) {
     (r + m, g + m, b + m)
 }
 
+#[supertrait]
 pub trait Colour: Copy {
     const WHITE: Self;
 
-    fn r(&self) -> f32;
+    const fn r(&self) -> f32;
 
-    fn g(&self) -> f32;
+    const fn g(&self) -> f32;
 
-    fn b(&self) -> f32;
+    const fn b(&self) -> f32;
 
-    fn a(&self) -> f32;
+    const fn a(&self) -> f32;
 
-    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self;
+    const fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self;
 
-    fn as_array(self) -> [f32; 4] {
+    const fn as_array(self) -> [f32; 4] {
         [self.r(), self.g(), self.b(), self.a()]
     }
 }
@@ -55,57 +57,59 @@ pub trait Colour: Copy {
 #[derive(Copy, Clone)]
 pub struct ColourU8(pub u8, pub u8, pub u8, pub u8);
 
+#[impl_supertrait]
 impl Colour for ColourU8 {
     const WHITE: Self = ColourU8(255, 255, 255, 255);
 
-    fn r(&self) -> f32 {
+    const fn r(&self) -> f32 {
         self.0 as f32 / 255.0
     }
 
-    fn g(&self) -> f32 {
+    const fn g(&self) -> f32 {
         self.1 as f32 / 255.0
     }
 
-    fn b(&self) -> f32 {
+    const fn b(&self) -> f32 {
         self.2 as f32 / 255.0
     }
 
-    fn a(&self) -> f32 {
+    const fn a(&self) -> f32 {
         self.3 as f32 / 255.0
     }
 
-    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
+    const fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
         let (r, g, b) = hsv_to_rgb((hue, saturation, value));
-        ColourU8((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255)
+        Self((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255)
     }
 }
 
 #[derive(Copy, Clone)]
 pub struct ColourHex(pub u32);
 
+#[impl_supertrait]
 impl Colour for ColourHex {
     const WHITE: Self = ColourHex(0xFFFF_FFFF);
 
-    fn r(&self) -> f32 {
+    const fn r(&self) -> f32 {
         ((self.0 >> 16) & 0xFF) as f32 / 255.0
     }
 
-    fn g(&self) -> f32 {
+    const fn g(&self) -> f32 {
         ((self.0 >> 8) & 0xFF) as f32 / 255.0
     }
 
-    fn b(&self) -> f32 {
+    const fn b(&self) -> f32 {
         ((self.0 >> 0) & 0xFF) as f32 / 255.0
     }
 
-    fn a(&self) -> f32 {
+    const fn a(&self) -> f32 {
         ((self.0 >> 24) & 0xFF) as f32 / 255.0
     }
 
-    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
+    const fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
         let (r, g, b) = hsv_to_rgb((hue, saturation, value));
         let (r, g, b) = ((r * 255.0) as u32, (g * 255.0) as u32, (b * 255.0) as u32);
-        ColourHex(0xFF00_0000 | r << 16 | g << 8 | b)
+        Self(0xFF00_0000 | r << 16 | g << 8 | b)
     }
 }
 
