@@ -10,7 +10,7 @@ pub mod texture;
 pub mod util;
 
 use crate::arena::Arena;
-use crate::colour::ColourWheelManager;
+use crate::colour::ColourManager;
 use crate::font::FontSystem;
 use crate::gl::frame::{Frame, FrameEngine};
 use crate::gl::shader::ShaderManager;
@@ -45,7 +45,7 @@ struct Campinho {
     draw_calls: u32,
     frame_engine: FrameEngine,
     texture_manager: TextureManager,
-    colour_wheel_manager: ColourWheelManager,
+    colour_wheel_manager: ColourManager,
 }
 
 impl ApplicationHandler for Campinho {
@@ -100,7 +100,7 @@ impl Campinho {
             last_frame_time: Instant::now(),
             accumulated_frame_time: Duration::ZERO,
             draw_calls: 0,
-            colour_wheel_manager: ColourWheelManager::new(&display),
+            colour_wheel_manager: ColourManager::new(&display),
             texture_manager: TextureManager::new(&display),
             frame_engine: FrameEngine::new(display),
         }

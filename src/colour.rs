@@ -1,14 +1,38 @@
 ﻿use crate::gl::frame::Frame;
 use crate::gl::shader::{Shader, Uniform};
 use crate::gl::vertex_buffer::VertexPos;
-use crate::impl_uniforms;
-use cgmath::{ortho, Matrix4, Point3, Vector3};
+use crate::{impl_uniforms, mat4, vec2};
 use glium::glutin::surface::WindowSurface;
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
 use glium::uniforms::EmptyUniforms;
-use glium::winit::dpi::PhysicalSize;
-use glium::{uniform, Display, DrawParameters};
+use glium::{uniform, Blend, Display, DrawParameters};
+use super_seq_macro::seq;
+
+fn hsv_to_rgb(hsv: (f32, f32, f32)) -> (f32, f32, f32) {
+    let chroma = hsv.2 * hsv.1;
+    let x = chroma * (1.0 - ((hsv.0 / 60.0) % 2.0 - 1.0).abs());
+    let m = hsv.2 - chroma;
+    let (r, g, b) = if hsv.0 < 60.0 {
+        (chroma, x, 0.0)
+    } //
+    else if hsv.0 < 120.0 {
+        (x, chroma, 0.0)
+    } //
+    else if hsv.0 < 180.0 {
+        (0.0, chroma, x)
+    } //
+    else if hsv.0 < 240.0 {
+        (0.0, x, chroma)
+    } //
+    else if hsv.0 < 300.0 {
+        (x, 0.0, chroma)
+    } //
+    else {
+        (chroma, 0.0, x)
+    };
+    (r + m, g + m, b + m)
+}
 
 pub trait Colour: Copy {
     const WHITE: Self;
@@ -20,6 +44,8 @@ pub trait Colour: Copy {
     fn b(&self) -> f32;
 
     fn a(&self) -> f32;
+
+    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self;
 
     fn as_array(self) -> [f32; 4] {
         [self.r(), self.g(), self.b(), self.a()]
@@ -47,6 +73,11 @@ impl Colour for ColourU8 {
     fn a(&self) -> f32 {
         self.3 as f32 / 255.0
     }
+
+    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
+        let (r, g, b) = hsv_to_rgb((hue, saturation, value));
+        ColourU8((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255)
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -70,13 +101,19 @@ impl Colour for ColourHex {
     fn a(&self) -> f32 {
         ((self.0 >> 24) & 0xFF) as f32 / 255.0
     }
+
+    fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
+        let (r, g, b) = hsv_to_rgb((hue, saturation, value));
+        let (r, g, b) = ((r * 255.0) as u32, (g * 255.0) as u32, (b * 255.0) as u32);
+        ColourHex(0xFF00_0000 | r << 16 | g << 8 | b)
+    }
 }
 
-pub struct ColourWheelManager {
+pub struct ColourManager {
     shader: Shader<VertexPos, ColourWheelUniform>,
 }
 
-impl ColourWheelManager {
+impl ColourManager {
     pub fn new(display: &Display<WindowSurface>) -> Self {
         let shader = {
             let vs = r#"
@@ -128,44 +165,30 @@ impl ColourWheelManager {
         }
     }
 
-    pub fn draw(&self, frame: &mut Frame, size: PhysicalSize<u32>) {
+    pub fn draw(&self, frame: &mut Frame, value: f32, centre: vec2!(impl f32), radius: f32, proj: mat4!(impl f32), view: mat4!(impl f32)) {
         let vertex_buffer = {
             let mut buffer = frame.vertex_pos_buffer();
             let mut stack = buffer.stack();
             stack.push_many([
-                VertexPos::new((-25.0, -25.0)),
-                VertexPos::new((25.0, -25.0)),
-                VertexPos::new((-25.0, 25.0)),
-                VertexPos::new((25.0, 25.0)),
+                VertexPos::new((-radius, -radius)),
+                VertexPos::new((radius, -radius)),
+                VertexPos::new((-radius, radius)),
+                VertexPos::new((radius, radius)),
             ]);
             stack.finish()
         };
-        let proj_matrix = {
-            let aspect_ratio = size.width as f32 / size.height as f32;
-            ortho(
-                -aspect_ratio * 50.0,
-                aspect_ratio * 50.0,
-                -50.0,
-                50.0,
-                100.0,
-                -100.0,
-            )
-        };
-        let view_matrix = {
-            let eye = Point3::new(0.0, 0.0, 100.0);
-            let target = Point3::new(0.0, 0.0, 0.0);
-            let up = Vector3::unit_y();
-            Matrix4::look_at_rh(eye, target, up)
-        };
-        let uniforms = ColourWheelUniform::new(proj_matrix, view_matrix, [0.0, 0.0], 25.0, 1.0);
-        frame.draw(&self.shader, vertex_buffer, NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
+        let uniforms = ColourWheelUniform::new(proj, view, centre, radius, value);
+        frame.draw(&self.shader, vertex_buffer, NoIndices(TriangleStrip), &uniforms, &DrawParameters {
+            blend: Blend::alpha_blending(),
+            ..DrawParameters::default()
+        });
     }
 }
 
 struct ColourWheelUniform(Uniform<f32, Uniform<f32, Uniform<[f32; 2], Uniform<[[f32; 4]; 4], Uniform<[[f32; 4]; 4], EmptyUniforms>>>>>);
 
 impl ColourWheelUniform {
-    pub fn new(proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>, centre: impl Into<[f32; 2]>, radius: f32, value: f32) -> Self {
+    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), centre: vec2!(impl f32), radius: f32, value: f32) -> Self {
         Self(uniform! {
             proj: proj.into(),
             view: view.into(),
@@ -177,3 +200,18 @@ impl ColourWheelUniform {
 }
 
 impl_uniforms!(ColourWheelUniform);
+
+seq!(N in 0..12 {
+    const RAINBOW_ROW: [ColourHex; 12] = [
+        #(
+            ColourHex::from_hsv((N * 30) as f32, 1.0, 1.0),
+        )*
+    ];
+});
+
+pub struct ColourPallet {
+    colour_manager: &'static ColourManager,
+    rainbow_row: [ColourHex; 12],
+    brown_grey_row: [ColourHex; 12],
+
+}

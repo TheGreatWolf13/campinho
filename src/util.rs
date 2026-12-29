@@ -176,6 +176,16 @@ macro_rules! vec2 {
 }
 
 #[macro_export]
+macro_rules! vec3 {
+    (impl $ty:ty) => {
+        impl Into<[$ty; 3]>
+    };
+    ($ty:ty) => {
+        [$ty; 3]
+    }
+}
+
+#[macro_export]
 macro_rules! vec4 {
     (impl $ty:ty) => {
         impl Into<[$ty; 4]>
@@ -192,5 +202,14 @@ macro_rules! mat4 {
     };
     ($ty:ty) => {
         [[$ty; 4]; 4]
+    };
+}
+
+#[macro_export]
+macro_rules! seq_paste {
+    ($n: ident in ($($l:literal),+) $b:tt) => {
+        crate::seq_literal!($n in ($($l),+) {
+            paste::paste! $b
+        });
     };
 }
