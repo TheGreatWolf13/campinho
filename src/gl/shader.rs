@@ -1,4 +1,4 @@
-﻿use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, VertexPos, VertexPosColour, VertexPosUv};
+﻿use crate::gl::vertex_buffer::{InstanceQuadColour, InstanceQuadUv, VertexPos, VertexPosColour, VertexPosUv};
 use crate::{impl_uniforms, mat4};
 use glium::glutin::surface::WindowSurface;
 use glium::texture::Texture2dArray;
@@ -7,7 +7,7 @@ use glium::{uniform, Display, Program, Vertex};
 use std::marker::PhantomData;
 
 pub struct ShaderManager {
-    line_shader: ShaderInstanced<VertexPos, InstanceLine, UniformProjView>,
+    colour_shader: ShaderInstanced<VertexPos, InstanceQuadColour, UniformProjView>,
     default_shader: Shader<VertexPosColour, UniformProjView>,
     texture_shader: ShaderInstanced<VertexPosUv, InstanceQuadUv, UniformProjViewSampler<'static>>,
 }
@@ -15,7 +15,7 @@ pub struct ShaderManager {
 impl ShaderManager {
     pub fn new(display: &Display<WindowSurface>) -> Self {
         Self {
-            line_shader: ShaderInstanced::new(
+            colour_shader: ShaderInstanced::new(
                 display,
                 r#"
                     #version 330
@@ -124,8 +124,8 @@ impl ShaderManager {
         &self.default_shader
     }
 
-    pub fn line(&self) -> &ShaderInstanced<VertexPos, InstanceLine, UniformProjView> {
-        &self.line_shader
+    pub fn colour(&self) -> &ShaderInstanced<VertexPos, InstanceQuadColour, UniformProjView> {
+        &self.colour_shader
     }
 
     pub fn texture(&self) -> &ShaderInstanced<VertexPosUv, InstanceQuadUv, UniformProjViewSampler<'static>> {

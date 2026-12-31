@@ -64,7 +64,7 @@ impl VertexPosUv {
 ///Instance Line
 
 #[derive(Copy, Clone)]
-pub struct InstanceLine {
+pub struct InstanceQuadColour {
     pub scale: vec2!(f32),
     pub offset: vec2!(f32),
     pub colour: vec4!(f32),
@@ -75,7 +75,7 @@ pub enum LineLength {
     Y(f32),
 }
 
-impl InstanceLine {
+impl InstanceQuadColour {
     pub fn new(scale: impl Into<Vector2<f32>>, offset: impl Into<Point2<f32>>, colour: impl Colour::Trait) -> Self {
         let scale = scale.into();
         let offset = offset.into();
@@ -130,7 +130,7 @@ impl InstanceQuadUv {
 implement_vertex!(VertexPos, pos);
 implement_vertex!(VertexPosColour, pos, colour);
 implement_vertex!(VertexPosUv, pos, uv);
-implement_vertex!(InstanceLine, scale, offset, colour);
+implement_vertex!(InstanceQuadColour, scale, offset, colour);
 implement_vertex!(InstanceQuadUv, scale, offset, layer);
 
 pub struct BufferMark<T: Vertex> {

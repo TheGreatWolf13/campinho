@@ -52,6 +52,10 @@ pub trait Colour: Copy {
     const fn as_array(self) -> [f32; 4] {
         [self.r(), self.g(), self.b(), self.a()]
     }
+
+    const fn as_colour_u8(self) -> ColourU8;
+
+    const fn as_colour_hex(self) -> ColourHex;
 }
 
 #[derive(Copy, Clone)]
@@ -80,6 +84,14 @@ impl Colour for ColourU8 {
     const fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
         let (r, g, b) = hsv_to_rgb((hue, saturation, value));
         Self((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255)
+    }
+
+    const fn as_colour_u8(self) -> ColourU8 {
+        self
+    }
+
+    const fn as_colour_hex(self) -> ColourHex {
+        ColourHex((self.3 as u32) << 24 | (self.0 as u32) << 16 | (self.1 as u32) << 8 | self.2 as u32)
     }
 }
 
@@ -110,6 +122,14 @@ impl Colour for ColourHex {
         let (r, g, b) = hsv_to_rgb((hue, saturation, value));
         let (r, g, b) = ((r * 255.0) as u32, (g * 255.0) as u32, (b * 255.0) as u32);
         Self(0xFF00_0000 | r << 16 | g << 8 | b)
+    }
+
+    const fn as_colour_u8(self) -> ColourU8 {
+        ColourU8((self.0 >> 16 & 0xff) as u8, (self.0 >> 8 & 0xff) as u8, (self.0 & 0xff) as u8, (self.0 >> 24 & 0xff) as u8)
+    }
+
+    const fn as_colour_hex(self) -> ColourHex {
+        self
     }
 }
 
@@ -206,16 +226,51 @@ impl ColourWheelUniform {
 impl_uniforms!(ColourWheelUniform);
 
 seq!(N in 0..12 {
-    const RAINBOW_ROW: [ColourHex; 12] = [
+    pub const RAINBOW_ROW: [ColourU8; 12] = [
         #(
-            ColourHex::from_hsv((N * 30) as f32, 1.0, 1.0),
+            ColourU8::from_hsv((N * 30) as f32, 1.0, 1.0),
+        )*
+    ];
+});
+
+seq!(N in 0..12 {
+    pub const DARK_RAINBOW_ROW: [ColourU8; 12] = [
+        #(
+            ColourU8::from_hsv((N * 30) as f32, 1.0, 0.5),
+        )*
+    ];
+});
+
+seq!(N in 0..12 {
+    pub const GREY_ROW: [ColourU8; 12] = [
+        #(
+            ColourU8::from_hsv(0.0, 0.0, N as f32 / 11.0),
         )*
     ];
 });
 
 pub struct ColourPallet {
     colour_manager: &'static ColourManager,
-    rainbow_row: [ColourHex; 12],
-    brown_grey_row: [ColourHex; 12],
+    current_colour: ColourU8,
+}
 
+impl ColourPallet {
+    pub fn new(colour_manager: &'static ColourManager) -> Self {
+        Self {
+            colour_manager,
+            current_colour: ColourU8::WHITE,
+        }
+    }
+
+    pub fn get_rainbow_colour(index: u8) -> ColourU8 {
+        RAINBOW_ROW[index as usize]
+    }
+
+    pub fn get_dark_rainbow_colour(index: u8) -> ColourU8 {
+        DARK_RAINBOW_ROW[index as usize]
+    }
+
+    pub fn get_greyscale_colour(index: u8) -> ColourU8 {
+        GREY_ROW[index as usize]
+    }
 }

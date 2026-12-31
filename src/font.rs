@@ -3,6 +3,7 @@ use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
 use crate::gl::shader::ShaderInstanced;
 use crate::gl::vertex_buffer::{BufferMark, WritableVertexBufferStack};
+use crate::util::RingIterator;
 use crate::{impl_uniforms, mat4, vec2, vec4, Frame};
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, PxScaleFont, Rect, ScaleFont};
 use glium::glutin::surface::WindowSurface;
@@ -10,11 +11,12 @@ use glium::index::{NoIndices, PrimitiveType};
 use glium::texture::{Texture2dArray, UncompressedFloatFormat};
 use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
 use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
-use log::warn;
+use log::{info, warn};
 use nohash_hasher::BuildNoHashHasher;
 use std::collections::HashMap;
 
 const SCALE: f32 = 1024.0;
+const GLYPH_BORDER: f32 = 64.0;
 
 pub struct FontSystem {
     glyph_shader: ShaderInstanced<GlyphVertex, InstanceGlyph, GlyphUniform<'static>>,
@@ -85,14 +87,15 @@ impl FontSystem {
                 out vec4 frag_colour;
 
                 void main() {
-                    frag_colour = vec4(colour.r, colour.g, colour.b, colour.a * texture(tex, vec3(v_uv, v_layer)).r);
+                    vec4 sampled = texture(tex, vec3(v_uv, v_layer));
+                    frag_colour = vec4(colour.r * sampled.r, colour.g * sampled.r, colour.b * sampled.r, colour.a * sampled.g);
                 }
             "#;
             ShaderInstanced::new(display, vs, fs)
         };
         Self {
             glyphs,
-            atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8, 256, 256, 8),
+            atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8U8, 256, 256, 8),
             glyph_shader,
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
             glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
@@ -134,14 +137,62 @@ impl FontSystem {
                 let glyph = self.font.outline_glyph(id.with_scale_and_position(PxScale::from(SCALE), point(0.0, 0.0)));
                 if let Some(glyph) = glyph {
                     let bounds = glyph.px_bounds();
-                    let w = bounds.width() as usize;
-                    let h = bounds.height() as usize;
-                    let mut pixels = vec![0; w * h];
+                    let w = (bounds.width() + GLYPH_BORDER) as usize;
+                    let h = (bounds.height() + GLYPH_BORDER) as usize;
+                    info!("Baking glyph '{c}' ({w} x {h})");
+                    let mut pixels = vec![0u8; w * h];
                     glyph.draw(|x, y, coverage| {
-                        let px = y as usize * w + x as usize;
+                        let px = (y as usize + (GLYPH_BORDER / 2.0) as usize) * w + (x as usize + (GLYPH_BORDER / 2.0) as usize);
                         pixels[px] = (coverage * 255.0) as u8;
                     });
-                    let layer = self.atlas.store_texture(display, &pixels, w as u32, h as u32);
+                    let mut pixels_and_distance = vec![(0u8, 0u8); pixels.len()];
+                    let percent = w * h / 10;
+                    let mut current_percent = 0;
+                    for (index, (pixel, distance)) in pixels_and_distance.iter_mut().enumerate() {
+                        if index > (current_percent + 1) * percent {
+                            current_percent += 1;
+                            info!("{}%", current_percent * 10);
+                        }
+                        *pixel = pixels[index];
+                        if pixels[index] > 0 {
+                            *distance = 255;
+                            continue;
+                        }
+                        let x0 = index % w;
+                        let y0 = index / w;
+                        let mut min_distance_sqr = u32::MAX;
+                        let mut radius = 1;
+                        while min_distance_sqr > radius * radius {
+                            for (dx, dy) in RingIterator::new(radius) {
+                                let x = x0 as i32 + dx;
+                                if x < 0 || x >= w as i32 {
+                                    continue;
+                                }
+                                let y = y0 as i32 + dy;
+                                if y < 0 || y >= h as i32 {
+                                    continue;
+                                }
+                                if pixels[y as usize * w + x as usize] > 0 {
+                                    let distance_sqr = (dx * dx + dy * dy) as u32;
+                                    if distance_sqr < min_distance_sqr {
+                                        min_distance_sqr = distance_sqr;
+                                    }
+                                }
+                            }
+                            radius += 1;
+                        }
+                        let min_distance = (min_distance_sqr as f32).sqrt();
+                        if min_distance >= 16.0 {
+                            *distance = 0;
+                        } //
+                        else if min_distance <= 12.0 {
+                            *distance = 255;
+                        } //
+                        else {
+                            *distance = (255.0 - 63.0 * (min_distance - 12.0)) as u8;
+                        }
+                    }
+                    let layer = self.atlas.store_texture(display, &pixels_and_distance, w as u32, h as u32);
                     Glyph(layer, bounds)
                 } //
                 else {
@@ -180,11 +231,9 @@ impl FontSystem {
             let glyph = &self.glyphs[id.0 as usize];
             let glyph = glyph.as_ref().unwrap();
             if let Glyph(layer, bounds) = glyph {
-                {
-                    let x_size = bounds.width() / self.atlas.width() as f32;
-                    let y_size = bounds.height() / self.atlas.height() as f32;
-                    stack.push(InstanceGlyph::new([x + bounds.min.x * scale, y - bounds.min.y * scale], [bounds.width() * scale, -bounds.height() * scale], [x_size, y_size], *layer));
-                }
+                let x_size = (bounds.width() + GLYPH_BORDER) / self.atlas.width() as f32;
+                let y_size = (bounds.height() + GLYPH_BORDER) / self.atlas.height() as f32;
+                stack.push(InstanceGlyph::new([x + (bounds.min.x - GLYPH_BORDER / 2.0) * scale, y - (bounds.min.y - GLYPH_BORDER / 2.0) * scale], [(bounds.width() + GLYPH_BORDER) * scale, -(bounds.height() + GLYPH_BORDER) * scale], [x_size, y_size], *layer));
             }
             x += advance * scale;
         }

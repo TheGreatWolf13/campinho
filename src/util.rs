@@ -213,3 +213,45 @@ macro_rules! seq_paste {
         });
     };
 }
+
+pub struct RingIterator {
+    radius: u32,
+    step: u32,
+}
+
+impl RingIterator {
+    pub fn new(radius: u32) -> Self {
+        RingIterator {
+            radius,
+            step: 0,
+        }
+    }
+}
+
+impl Iterator for RingIterator {
+    type Item = (i32, i32);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let ring_size = 8 * self.radius;
+        if self.step >= ring_size {
+            return None;
+        }
+        let r = self.radius as i32;
+        let s = self.step as i32;
+        let side = 2 * r;
+        let (dx, dy) = if s < side {
+            (-r + s, -r)
+        } //
+        else if s < 2 * side {
+            (r, -r + s - side)
+        } //
+        else if s < 3 * side {
+            (r - (s - 2 * side), r)
+        } //
+        else {
+            (-r, r - (s - 3 * side))
+        };
+        self.step += 1;
+        Some((dx, dy))
+    }
+}

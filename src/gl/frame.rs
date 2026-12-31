@@ -5,7 +5,7 @@ use crate::gl::shader::{Shader, ShaderInstanced};
 use crate::gl::vertex_buffer::InstanceQuadUv;
 use crate::gl::vertex_buffer::VertexPos;
 use crate::gl::vertex_buffer::VertexPosUv;
-use crate::gl::vertex_buffer::{BufferMark, InstanceLine};
+use crate::gl::vertex_buffer::{BufferMark, InstanceQuadColour};
 use crate::gl::vertex_buffer::{VertexBuffer, WritableVertexBuffer};
 use crate::seq_literal;
 use crate::VertexPosColour;
@@ -82,7 +82,7 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
         self.draw_calls
     }
 
-    pub fn setup_line_vertex_buffer(&mut self) -> BufferMark<VertexPos> {
+    pub fn setup_colour_vertex_buffer(&mut self) -> BufferMark<VertexPos> {
         let mut buffer = self.vertex_pos_buffer();
         let mut stack = buffer.stack();
         stack.push_many([
@@ -120,7 +120,7 @@ trait GetBuffer<V: Vertex> {
     fn get_buffer(&self) -> &VertexBuffer<V>;
 }
 
-seq_literal!(N in ("VertexPos", "VertexPosColour", "VertexPosUv", "GlyphVertex", "InstanceLine", "InstanceQuadUv", "InstanceGlyph") {
+seq_literal!(N in ("VertexPos", "VertexPosColour", "VertexPosUv", "GlyphVertex", "InstanceQuadColour", "InstanceQuadUv", "InstanceGlyph") {
     struct BufferHolder {
         #(
             [<N:snake>]: VertexBuffer<[<N>]>,

@@ -2,7 +2,7 @@
 use crate::colour::{Colour::Trait, ColourHex, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
-use crate::gl::vertex_buffer::{InstanceLine, InstanceQuadUv, LineLength};
+use crate::gl::vertex_buffer::{InstanceQuadColour, InstanceQuadUv, LineLength};
 use crate::screen::{Alignment, InputAction, PositionAnchor, Screen, ScreenSize};
 use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
@@ -261,7 +261,7 @@ impl Arena {
                         })))
                     }
                     Components::SidePanelChar => {
-                        Box::new(RefCell::new(CharSidePanel::new((0.0, (100.0 - 20.0) / 2.0), Alignment::TopRight, (20.0, 20.0))))
+                        Box::new(RefCell::new(CharSidePanel::new((0.0, (100.0 - 20.0) / 2.0), Alignment::TopRight, (28.0, 20.0))))
                     }
                 };
                 array[i].write(comp);
@@ -379,20 +379,20 @@ impl Arena {
         let start = frustum.min().map(|x| x as i32 - 1);
         let end = frustum.max().map(|x| x as i32 + 1);
         let display = frame.display();
-        let vertex_buffer = frame.setup_line_vertex_buffer();
+        let vertex_buffer = frame.setup_colour_vertex_buffer();
         const LINE_WIDTH: f32 = 0.05;
         let instance_buffer = {
-            let mut buffer = frame.instance_line_buffer();
+            let mut buffer = frame.instance_quad_colour_buffer();
             let mut stack = buffer.stack();
             for x in start.x..=end.x {
-                stack.push(InstanceLine::new([LINE_WIDTH, (end.y - start.y) as f32], [x as f32 - LINE_WIDTH / 2.0, start.y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
+                stack.push(InstanceQuadColour::new([LINE_WIDTH, (end.y - start.y) as f32], [x as f32 - LINE_WIDTH / 2.0, start.y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
             for y in start.y..=end.y {
-                stack.push(InstanceLine::new([(end.x - start.x) as f32, LINE_WIDTH], [start.x as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
+                stack.push(InstanceQuadColour::new([(end.x - start.x) as f32, LINE_WIDTH], [start.x as f32 - LINE_WIDTH / 2.0, y as f32 - LINE_WIDTH / 2.0], ColourU8::WHITE));
             }
             stack.finish()
         };
-        frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
+        frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
         if self.zoom_level <= 4.0 {
             let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), proj_matrix, view_matrix);
             let instance_buffer = {
@@ -474,16 +474,16 @@ impl Component for DetectorComponent {
 
     fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
         if cfg!(debug_assertions) {
-            let vertex_buffer = frame.setup_line_vertex_buffer();
+            let vertex_buffer = frame.setup_colour_vertex_buffer();
             let instance_buffer = {
-                let mut buffer = frame.instance_line_buffer();
+                let mut buffer = frame.instance_quad_colour_buffer();
                 let mut stack = buffer.stack();
                 let alpha = (self.get_animation() * 255.0) as u8;
                 stack.push_many([
-                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
-                    InstanceLine::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, alpha)),
-                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
-                    InstanceLine::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, alpha)),
+                    InstanceQuadColour::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
+                    InstanceQuadColour::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, alpha)),
+                    InstanceQuadColour::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
+                    InstanceQuadColour::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, alpha)),
                 ]);
                 stack.finish()
             };
@@ -491,7 +491,7 @@ impl Component for DetectorComponent {
                 blend: Blend::alpha_blending(),
                 ..DrawParameters::default()
             };
-            frame.draw_indexed(shaders.line(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
+            frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
         }
     }
 }
@@ -609,6 +609,10 @@ impl<const I: usize> MovingButton<I> {
 
 mod char_side_panel {
     use super::*;
+    use crate::colour::ColourPallet;
+    use crate::gl::vertex_buffer::InstanceQuadColour;
+    use enumeric::range_enum;
+    use super_seq_macro::seq;
 
     #[derive(borrow::Partial)]
     #[module(crate::arena::char_side_panel)]
@@ -625,18 +629,37 @@ mod char_side_panel {
             let components = {
                 let mut array = [const { MaybeUninit::uninit() }; InnerComponents::COUNT];
                 for (i, c) in InnerComponents::iter().enumerate() {
-                    let comp: Box<RefCell<dyn InnerComponent>> = match c {
-                        InnerComponents::ButtonOk => {
-                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonOk, (3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
-                                info!("Clicked ok!");
-                            })))
-                        }
-                        InnerComponents::ButtonCancel => {
-                            Box::new(RefCell::new(Button::new(TextureHandle::ButtonCancel, (-3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
-                                **parent.visible = false;
-                            })))
-                        }
-                    };
+                    seq!(N in 1..=12 {
+                        let comp: Box<RefCell<dyn InnerComponent>> = match c {
+                            InnerComponents::ButtonOk => {
+                                Box::new(RefCell::new(Button::new(TextureHandle::ButtonOk, (3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
+                                    info!("Clicked ok!");
+                                })))
+                            }
+                            InnerComponents::ButtonCancel => {
+                                Box::new(RefCell::new(Button::new(TextureHandle::ButtonCancel, (-3.75, 2.5), Alignment::TopCentre, (5.0, 5.0), |button, parent| {
+                                    **parent.visible = false;
+                                })))
+                            }
+                            #(
+                                InnerComponents::ColourRainbow~N => {
+                                    Box::new(RefCell::new(ColourButton::new(ColourPallet::get_rainbow_colour(N - 1), (2.0 + 2.0 * (N - 1) as f32, 8.0), Alignment::TopLeft, (2.0, 2.0), |button, parent| {
+                                        info!("Clicked on colour {:?}", N);
+                                    })))
+                                }
+                                InnerComponents::ColourDarkRainbow~N => {
+                                    Box::new(RefCell::new(ColourButton::new(ColourPallet::get_dark_rainbow_colour(N - 1), (2.0 + 2.0 * (N - 1) as f32, 10.0), Alignment::TopLeft, (2.0, 2.0), |button, parent| {
+                                        info!("Clicked on dark colour {:?}", N);
+                                    })))
+                                }
+                                InnerComponents::ColourGreyscale~N => {
+                                    Box::new(RefCell::new(ColourButton::new(ColourPallet::get_greyscale_colour(N - 1), (2.0 + 2.0 * (N - 1) as f32, 12.0), Alignment::TopLeft, (2.0, 2.0), |button, parent| {
+                                        info!("Clicked on greyscale colour {:?}", N);
+                                    })))
+                                }
+                            )*
+                        };
+                    });
                     array[i].write(comp);
                 }
                 array.into_iter().map(|x| unsafe {
@@ -695,15 +718,15 @@ mod char_side_panel {
         }
 
         fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-            let vertex_buffer = frame.setup_line_vertex_buffer();
+            let vertex_buffer = frame.setup_colour_vertex_buffer();
             let instance_buffer = {
-                let mut buffer = frame.instance_line_buffer();
+                let mut buffer = frame.instance_quad_colour_buffer();
                 let mut stack = buffer.stack();
-                stack.push(InstanceLine::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
+                stack.push(InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
                 stack.finish()
             };
             frame.draw_indexed(
-                shaders.line(),
+                shaders.colour(),
                 (vertex_buffer, instance_buffer),
                 NoIndices(TriangleStrip),
                 &UniformProjView::new(proj, view),
@@ -720,11 +743,17 @@ mod char_side_panel {
         }
     }
 
+    #[range_enum]
     #[derive(Copy, Clone, EnumCount, EnumIter)]
-    #[repr(u8)]
     enum InnerComponents {
         ButtonOk = 0,
         ButtonCancel,
+        #[range(1..=12)]
+        ColourRainbow,
+        #[range(1..=12)]
+        ColourDarkRainbow,
+        #[range(1..=12)]
+        ColourGreyscale,
     }
 
     generate_component!(InnerComponent => &CharSidePanel, p!(&<mut *, components> CharSidePanel));
@@ -799,6 +828,84 @@ mod char_side_panel {
             Self {
                 inner: ButtonInner {
                     texture,
+                    anchor,
+                    bounds: Rect::new(pos, size),
+                },
+                on_press,
+            }
+        }
+    }
+
+    struct ColourButton {
+        inner: ColourButtonInner,
+        on_press: fn(&mut ColourButtonInner, p!(&<mut *, components> CharSidePanel)),
+    }
+
+    struct ColourButtonInner {
+        anchor: PositionAnchor,
+        bounds: Rect,
+        colour: ColourU8,
+    }
+
+    impl_deref!(ColourButtonInner in ColourButton => inner);
+
+    impl InnerComponent for ColourButton {
+        fn is_visible(&self) -> bool {
+            true
+        }
+
+        fn set_visible(&mut self, _visible: bool) {
+            //Do nothing
+        }
+
+        fn bounds(&self) -> Rect {
+            self.bounds
+        }
+
+        fn get_cursor(&self, _cursor_pos: Point2<f32>) -> Option<CursorIcon> {
+            Some(CursorIcon::Pointer)
+        }
+
+        fn click_event(&mut self, button: MouseButton, state: ElementState, _cursor_pos: Point2<f32>, parent: p!(&<mut *, components> CharSidePanel)) -> InputAction {
+            match button {
+                MouseButton::Left => {
+                    if !state.is_pressed() {
+                        (self.on_press)(&mut self.inner, parent);
+                        InputAction::Consume
+                    } //
+                    else {
+                        InputAction::Pass
+                    }
+                }
+                _ => InputAction::Pass
+            }
+        }
+
+        fn update(&mut self, _dt: Duration, parent: &CharSidePanel, _size: ScreenSize) {
+            self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), parent.bounds));
+        }
+
+        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            let vertex_buffer = frame.setup_colour_vertex_buffer();
+            let instance_buffer = {
+                let mut buffer = frame.instance_quad_colour_buffer();
+                let mut stack = buffer.stack();
+                stack.push_many([
+                    InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), self.colour),
+                ]);
+                stack.finish()
+            };
+            frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+        }
+    }
+
+    impl ColourButton {
+        fn new(colour: impl Trait, pos: impl Into<Point2<f32>>, anchor: Alignment, size: impl Into<Vector2<f32>>, on_press: fn(&mut ColourButtonInner, p!(&<mut *, components> CharSidePanel))) -> Self {
+            let pos = pos.into();
+            let anchor = PositionAnchor::new(pos, anchor);
+            Self {
+                inner: ColourButtonInner {
+                    colour: colour.as_colour_u8(),
                     anchor,
                     bounds: Rect::new(pos, size),
                 },
