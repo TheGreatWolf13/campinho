@@ -67,6 +67,7 @@ impl FontSystem {
                 uniform mat4 view;
 
                 in vec2 pos;
+
                 in vec2 offset;
                 in vec2 scale;
                 in vec2 uv_scale;
@@ -85,17 +86,20 @@ impl FontSystem {
             let fs = r#"
                 #version 140
 
-                in vec2 v_uv;
-                flat in uint v_layer;
-
                 uniform sampler2DArray tex;
                 uniform vec4 colour;
+                uniform bool has_outline;
+
+                in vec2 v_uv;
+                flat in uint v_layer;
 
                 out vec4 frag_colour;
 
                 void main() {
                     vec4 sampled = texture(tex, vec3(v_uv, v_layer));
-                    frag_colour = vec4(colour.r * sampled.r, colour.g * sampled.r, colour.b * sampled.r, colour.a * sampled.g);
+                    float colour_mul = sampled.r * float(has_outline) + float(!has_outline);
+                    float alpha_mul = sampled.g * float(has_outline) + sampled.r * float(!has_outline);
+                    frag_colour = vec4(colour.r * colour_mul, colour.g * colour_mul, colour.b * colour_mul, colour.a * alpha_mul);
                 }
             "#;
             ShaderInstanced::new(display, vs, fs)
@@ -112,9 +116,9 @@ impl FontSystem {
         }
     }
 
-    pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour::Trait, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
+    pub fn render_text(&mut self, frame: &mut Frame, text: &str, hor_align: HorizontalAlignment, ver_align: VerticalAlignment, scale: f32, colour: impl Colour::Trait, has_outline: bool, proj: impl Into<[[f32; 4]; 4]>, view: impl Into<[[f32; 4]; 4]>) {
         let display = frame.display();
-        let mut batch = self.render_in_batch(colour, proj, view);
+        let mut batch = self.render_in_batch(colour, has_outline, proj, view);
         let instance_buffer = {
             let mut buffer = frame.instance_glyph_buffer();
             let mut stack = buffer.stack();
@@ -124,12 +128,13 @@ impl FontSystem {
         batch.end_batch(frame, instance_buffer);
     }
 
-    pub fn render_in_batch<C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>>(&'_ mut self, colour: C, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
+    pub fn render_in_batch<C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>>(&'_ mut self, colour: C, has_outline: bool, proj: P, view: V) -> FontRenderBatch<'_, C, P, V> {
         FontRenderBatch {
             font: self,
             proj,
             view,
             colour,
+            has_outline,
         }
     }
 
@@ -277,6 +282,7 @@ pub struct FontRenderBatch<'font_system, C: Colour::Trait, P: Into<mat4!(f32)>, 
     proj: P,
     view: V,
     colour: C,
+    has_outline: bool,
 }
 
 impl<'font_system, 'frame, 'display, C: Colour::Trait, P: Into<mat4!(f32)>, V: Into<mat4!(f32)>> FontRenderBatch<'font_system, C, P, V> {
@@ -291,7 +297,7 @@ impl<'font_system, 'frame, 'display, C: Colour::Trait, P: Into<mat4!(f32)>, V: I
             params
         };
         let sampler = self.font.atlas.sampler();
-        let uniforms = GlyphUniform::new(self.proj, self.view, self.colour, sampler);
+        let uniforms = GlyphUniform::new(self.proj, self.view, self.colour, sampler, self.has_outline);
         let vertex_buffer = {
             let mut buffer = frame.glyph_vertex_buffer();
             let mut stack = buffer.stack();
@@ -313,15 +319,16 @@ impl<'font_system, 'frame, 'display, C: Colour::Trait, P: Into<mat4!(f32)>, V: I
     }
 }
 
-pub struct GlyphUniform<'sampler>(UniformsStorage<'static, Sampler<'sampler, Texture2dArray>, UniformsStorage<'static, vec4!(f32), UniformsStorage<'static, mat4!(f32), UniformsStorage<'static, mat4!(f32), EmptyUniforms>>>>);
+pub struct GlyphUniform<'sampler>(UniformsStorage<'static, bool, UniformsStorage<'static, Sampler<'sampler, Texture2dArray>, UniformsStorage<'static, vec4!(f32), UniformsStorage<'static, mat4!(f32), UniformsStorage<'static, mat4!(f32), EmptyUniforms>>>>>);
 
 impl<'sampler> GlyphUniform<'sampler> {
-    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), colour: impl Colour::Trait, sampler: Sampler<'sampler, Texture2dArray>) -> Self {
+    pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), colour: impl Colour::Trait, sampler: Sampler<'sampler, Texture2dArray>, has_outline: bool) -> Self {
         Self(uniform! {
             proj: proj.into(),
             view: view.into(),
             colour: [colour.r(), colour.g(), colour.b(), colour.a()],
             tex: sampler,
+            has_outline: has_outline,
         })
     }
 }

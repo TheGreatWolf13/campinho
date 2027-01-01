@@ -325,7 +325,7 @@ impl Arena {
             let mut draw_parameters = DrawParameters::default();
             draw_parameters.blend = Blend::alpha_blending();
             frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &uniforms, &draw_parameters);
-            font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(width - 1.0), VerticalAlignment::Bottom(1.0), 10.0, ColourU8(0, 255, 0, alpha), proj_matrix, view_matrix);
+            font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(width - 1.0), VerticalAlignment::Bottom(1.0), 10.0, ColourU8(0, 255, 0, alpha), true, proj_matrix, view_matrix);
         }
         //Draw char creator
         {
@@ -394,7 +394,7 @@ impl Arena {
         };
         frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &uniforms, &DrawParameters::default());
         if self.zoom_level <= 4.0 {
-            let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), proj_matrix, view_matrix);
+            let mut batch = font.render_in_batch(ColourU8(18, 245, 255, 255), false, proj_matrix, view_matrix);
             let instance_buffer = {
                 let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
@@ -406,7 +406,7 @@ impl Arena {
                 stack.finish()
             };
             batch.end_batch(frame, instance_buffer);
-            let mut batch = font.render_in_batch(ColourU8(224, 166, 245, 255), proj_matrix, view_matrix);
+            let mut batch = font.render_in_batch(ColourU8(224, 166, 245, 255), false, proj_matrix, view_matrix);
             let instance_buffer = {
                 let mut buffer = frame.instance_glyph_buffer();
                 let mut stack = buffer.stack();
