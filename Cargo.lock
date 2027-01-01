@@ -453,7 +453,6 @@ dependencies = [
  "paste",
  "rust-embed",
  "sdfer",
- "seq-macro",
  "strum",
  "strum_macros",
  "super-seq-macro",
@@ -2086,9 +2085,9 @@ checksum = "ab51df111a50defd0528bc1bdb92ddaf8c6d5167db63765d86f4509e594717c6"
 
 [[package]]
 name = "oxideav-core"
-version = "0.1.41"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3be7e0bb531e2acacae221b386a6a2892a5dce4ef1ce6b58e48888c568e9139f"
+checksum = "955674e1e16afb39cbc6332076392acbcad6769b9662340bb084d06cb3a4c3ab"
 dependencies = [
  "bytemuck",
  "serde_json",
@@ -2097,9 +2096,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-ico"
-version = "0.0.8"
+version = "0.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10695392db9a3ed7179cc06d05a1aebaa9579aa4acf070ee0d13b57a938a52de"
+checksum = "0faf648bfe9515888dba167786d95217ae4c87b81ae51f36ac552211ba58ca78"
 dependencies = [
  "oxideav-bmp",
  "oxideav-core",
@@ -2663,12 +2662,6 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
-
-[[package]]
-name = "seq-macro"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1bc711410fbe7399f390ca1c3b60ad0f53f80e95c5eb935e52268a0e2cd49acc"
 
 [[package]]
 name = "serde"
