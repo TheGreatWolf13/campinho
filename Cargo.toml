@@ -29,3 +29,4 @@ winapi = { version = "0.3.9", features = ["wincon", "winuser"] }
 itertools = "0.16.0"
 supertrait = "0.2.1"
 enumeric = "0.1.2"
+sdfer = "0.2.1"

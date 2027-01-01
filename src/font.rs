@@ -3,8 +3,7 @@ use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
 use crate::gl::shader::ShaderInstanced;
 use crate::gl::vertex_buffer::{BufferMark, WritableVertexBufferStack};
-use crate::util::RingIterator;
-use crate::{impl_uniforms, mat4, vec2, vec4, Frame};
+use crate::{if_else, impl_uniforms, mat4, vec2, vec4, Frame};
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, PxScaleFont, Rect, ScaleFont};
 use glium::glutin::surface::WindowSurface;
 use glium::index::{NoIndices, PrimitiveType};
@@ -13,10 +12,13 @@ use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
 use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
 use log::{info, warn};
 use nohash_hasher::BuildNoHashHasher;
+use sdfer::esdt::Params;
+use sdfer::{Image2d, Unorm8};
 use std::collections::HashMap;
+use std::ops::Index;
 
 const SCALE: f32 = 1024.0;
-const GLYPH_BORDER: f32 = 64.0;
+const GLYPH_BORDER: f32 = 128.0;
 
 pub struct FontSystem {
     glyph_shader: ShaderInstanced<GlyphVertex, InstanceGlyph, GlyphUniform<'static>>,
@@ -139,57 +141,23 @@ impl FontSystem {
                     let bounds = glyph.px_bounds();
                     let w = (bounds.width() + GLYPH_BORDER) as usize;
                     let h = (bounds.height() + GLYPH_BORDER) as usize;
-                    info!("Baking glyph '{c}' ({w} x {h})");
                     let mut pixels = vec![0u8; w * h];
                     glyph.draw(|x, y, coverage| {
                         let px = (y as usize + (GLYPH_BORDER / 2.0) as usize) * w + (x as usize + (GLYPH_BORDER / 2.0) as usize);
                         pixels[px] = (coverage * 255.0) as u8;
                     });
+                    let other_pixels = pixels.iter().map(|x| Unorm8::from_bits(*x)).collect::<Vec<_>>();
+                    let mut image2d = Image2d::from_storage(w, h, other_pixels);
+                    let mut params = Params::default();
+                    params.radius = GLYPH_BORDER / 2.0;
+                    let sdf = sdfer::esdt::glyph_to_sdf(&mut image2d, params, None);
+                    let image = sdf.0;
                     let mut pixels_and_distance = vec![(0u8, 0u8); pixels.len()];
-                    let percent = w * h / 10;
-                    let mut current_percent = 0;
-                    for (index, (pixel, distance)) in pixels_and_distance.iter_mut().enumerate() {
-                        if index > (current_percent + 1) * percent {
-                            current_percent += 1;
-                            info!("{}%", current_percent * 10);
-                        }
-                        *pixel = pixels[index];
-                        if pixels[index] > 0 {
-                            *distance = 255;
-                            continue;
-                        }
-                        let x0 = index % w;
-                        let y0 = index / w;
-                        let mut min_distance_sqr = u32::MAX;
-                        let mut radius = 1;
-                        while min_distance_sqr > radius * radius {
-                            for (dx, dy) in RingIterator::new(radius) {
-                                let x = x0 as i32 + dx;
-                                if x < 0 || x >= w as i32 {
-                                    continue;
-                                }
-                                let y = y0 as i32 + dy;
-                                if y < 0 || y >= h as i32 {
-                                    continue;
-                                }
-                                if pixels[y as usize * w + x as usize] > 0 {
-                                    let distance_sqr = (dx * dx + dy * dy) as u32;
-                                    if distance_sqr < min_distance_sqr {
-                                        min_distance_sqr = distance_sqr;
-                                    }
-                                }
-                            }
-                            radius += 1;
-                        }
-                        let min_distance = (min_distance_sqr as f32).sqrt();
-                        if min_distance >= 16.0 {
-                            *distance = 0;
-                        } //
-                        else if min_distance <= 12.0 {
-                            *distance = 255;
-                        } //
-                        else {
-                            *distance = (255.0 - 63.0 * (min_distance - 12.0)) as u8;
+                    for x in 0..w {
+                        for y in 0..h {
+                            let x1 = image.index((x, y)).to_bits();
+                            pixels_and_distance[x + y * w].0 = pixels[x + y * w];
+                            pixels_and_distance[x + y * w].1 = if_else!(x1 > 0 => 255 ; 0);
                         }
                     }
                     let layer = self.atlas.store_texture(display, &pixels_and_distance, w as u32, h as u32);
