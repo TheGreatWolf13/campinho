@@ -1,9 +1,9 @@
 ﻿use crate::gl::vertex_buffer::{InstanceQuadColour, InstanceQuadUv, VertexPos, VertexPosColour, VertexPosUv};
-use crate::{impl_uniforms, mat4};
+use crate::mat4;
 use glium::glutin::surface::WindowSurface;
 use glium::texture::Texture2dArray;
 use glium::uniforms::{EmptyUniforms, Sampler, Uniforms, UniformsStorage};
-use glium::{uniform, Display, Program, Vertex};
+use glium::{uniform, Display, GlObject, Program, Vertex};
 use std::marker::PhantomData;
 
 pub struct ShaderManager {
@@ -133,20 +133,20 @@ impl ShaderManager {
     }
 }
 
-pub struct Shader<V: Vertex, U: Uniforms> {
+pub struct Shader<V: Vertex, U: AsUniform> {
     pub(in crate::gl) program: Program,
     _phantom_v: PhantomData<V>,
     _phantom_u: PhantomData<U>,
 }
 
-pub struct ShaderInstanced<V: Vertex, I: Vertex, U: Uniforms> {
+pub struct ShaderInstanced<V: Vertex, I: Vertex, U: AsUniform> {
     pub(in crate::gl) program: Program,
     _phantom_v: PhantomData<V>,
     _phantom_i: PhantomData<I>,
     _phantom_u: PhantomData<U>,
 }
 
-impl<V: Vertex, U: Uniforms> Shader<V, U> {
+impl<V: Vertex, U: AsUniform> Shader<V, U> {
     pub fn new(display: &Display<WindowSurface>, vs: &'static str, fs: &'static str) -> Self {
         Self {
             program: Program::from_source(display, vs, fs, None).unwrap(),
@@ -156,7 +156,7 @@ impl<V: Vertex, U: Uniforms> Shader<V, U> {
     }
 }
 
-impl<V: Vertex, I: Vertex, U: Uniforms> ShaderInstanced<V, I, U> {
+impl<V: Vertex, I: Vertex, U: AsUniform> ShaderInstanced<V, I, U> {
     pub fn new(display: &Display<WindowSurface>, vs: &'static str, fs: &'static str) -> Self {
         Self {
             program: Program::from_source(display, vs, fs, None).unwrap(),
@@ -167,45 +167,60 @@ impl<V: Vertex, I: Vertex, U: Uniforms> ShaderInstanced<V, I, U> {
     }
 }
 
+pub trait AsUniform: PartialEq {
+    type Output: Uniforms;
+
+    fn as_uniform(&self) -> Self::Output;
+}
+
 pub type Uniform<U, R> = UniformsStorage<'static, U, R>;
 
 ///Uniform Proj View
 
-pub struct UniformProjView(Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>);
+#[derive(PartialEq)]
+pub struct UniformProjView(mat4!(f32), mat4!(f32));
 
 impl UniformProjView {
     pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32)) -> Self {
-        Self(uniform! {
-            proj: proj.into(),
-            view: view.into(),
-        })
+        Self(proj.into(), view.into())
+    }
+}
+
+impl AsUniform for UniformProjView {
+    type Output = Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>;
+
+    fn as_uniform(&self) -> Self::Output {
+        uniform! {
+            proj: self.0,
+            view: self.1,
+        }
     }
 }
 
 ///Uniform Proj View Sampler
 
-pub struct UniformProjViewSampler<'sampler>(Uniform<Sampler<'sampler, Texture2dArray>, Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>>);
+pub struct UniformProjViewSampler<'sampler>(mat4!(f32), mat4!(f32), Sampler<'sampler, Texture2dArray>);
 
 impl<'sampler> UniformProjViewSampler<'sampler> {
     pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), sampler: Sampler<'sampler, Texture2dArray>) -> Self {
-        Self(uniform! {
-            proj: proj.into(),
-            view: view.into(),
-            tex: sampler,
-        })
+        Self(proj.into(), view.into(), sampler)
     }
 }
 
-impl_uniforms!(UniformProjView);
-impl_uniforms!(UniformProjViewSampler<'_>);
+impl<'sampler> AsUniform for UniformProjViewSampler<'sampler> {
+    type Output = Uniform<Sampler<'sampler, Texture2dArray>, Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>>;
 
-#[macro_export]
-macro_rules! impl_uniforms {
-    ($name:ty) => {
-        impl glium::uniforms::Uniforms for $name {
-            fn visit_values<'a, F: FnMut(&str, glium::uniforms::UniformValue<'a>)>(&'a self, f: F) {
-                self.0.visit_values(f)
-            }
+    fn as_uniform(&self) -> Self::Output {
+        uniform! {
+            proj: self.0,
+            view: self.1,
+            tex: self.2,
         }
+    }
+}
+
+impl PartialEq for UniformProjViewSampler<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2.0.get_id() == other.2.0.get_id() && self.2.1 == other.2.1
     }
 }

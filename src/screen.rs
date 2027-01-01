@@ -26,7 +26,7 @@ pub trait Screen {
 
     fn update(&mut self, dt: Duration, size: ScreenSize);
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize);
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &'static TextureManager, font: &mut FontSystem, size: ScreenSize);
 }
 
 #[macro_export]
@@ -45,7 +45,7 @@ macro_rules! generate_component {
 
             fn update(&mut self, dt: Duration, parent: $parent, size: ScreenSize);
 
-            fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>);
+            fn render(&self, batch_manager: &mut crate::gl::batch::BatchManager, textures: &'static TextureManager, font: &FontSystem, proj: cgmath::Matrix4<f32>, view: cgmath::Matrix4<f32>);
         }
 
         downcast_rs::impl_downcast!($name);

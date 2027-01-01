@@ -17,7 +17,7 @@ use crate::gl::shader::ShaderManager;
 use crate::gl::vertex_buffer::VertexPosColour;
 use crate::screen::Screen;
 use crate::texture::TextureManager;
-use crate::util::{OptionExt, ResultExt, RingIterator};
+use crate::util::{OptionExt, ResultExt};
 use cgmath::Point2;
 use glium::backend::glutin::SimpleWindowBuilder;
 use glium::glutin::config::ConfigTemplateBuilder;
@@ -44,7 +44,7 @@ struct Campinho {
     font_system: FontSystem,
     draw_calls: u32,
     frame_engine: FrameEngine,
-    texture_manager: TextureManager,
+    texture_manager: &'static TextureManager,
     colour_wheel_manager: ColourManager,
 }
 
@@ -101,7 +101,7 @@ impl Campinho {
             accumulated_frame_time: Duration::ZERO,
             draw_calls: 0,
             colour_wheel_manager: ColourManager::new(&display),
-            texture_manager: TextureManager::new(&display),
+            texture_manager: Box::leak(Box::new(TextureManager::new(&display))),
             frame_engine: FrameEngine::new(display),
         }
     }
@@ -116,7 +116,7 @@ impl Campinho {
             self.draw_calls = 0;
         }
         let mut frame = self.frame_engine.start_frame();
-        self.arena.render(&mut frame, &self.shader_manager, &self.texture_manager, &mut self.font_system, self.window.inner_size().into());
+        self.arena.render(&mut frame, &self.shader_manager, self.texture_manager, &mut self.font_system, self.window.inner_size().into());
         self.draw_calls += frame.draw_calls();
         self.fps += 1;
     }

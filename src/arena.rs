@@ -1,12 +1,13 @@
 ﻿use crate::arena::char_side_panel::CharSidePanel;
-use crate::colour::{Colour::Trait, ColourHex, ColourU8};
+use crate::colour::{Colour::Trait, ColourU8};
 use crate::font::{FontSystem, HorizontalAlignment, VerticalAlignment};
+use crate::gl::batch::BatchManager;
 use crate::gl::shader::{ShaderManager, UniformProjView, UniformProjViewSampler};
 use crate::gl::vertex_buffer::{InstanceQuadColour, InstanceQuadUv, LineLength};
 use crate::screen::{Alignment, InputAction, PositionAnchor, Screen, ScreenSize};
 use crate::texture::{TextureHandle, TextureManager};
 use crate::util::{Lerp, Rect};
-use crate::{generate_component, if_else, impl_deref, Frame, VertexPosColour};
+use crate::{generate_component, if_else, impl_deref, Frame};
 use bitfield_struct::bitfield;
 use borrow::partial as p;
 use borrow::{HasUsageTrackedFields, PartialHelper};
@@ -16,7 +17,7 @@ use glium::index::PrimitiveType::TriangleStrip;
 use glium::winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta};
 use glium::winit::keyboard::{KeyCode, PhysicalKey};
 use glium::winit::window::CursorIcon;
-use glium::{Blend, DrawParameters};
+use glium::DrawParameters;
 use itertools::Itertools;
 use log::{error, info};
 use std::cell::{Cell, RefCell};
@@ -198,7 +199,7 @@ impl Screen for Arena {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize) {
+    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &'static TextureManager, font: &mut FontSystem, size: ScreenSize) {
         frame.clear_colour(ColourU8(25, 25, 25, 255));
         self.draw_grid(frame, shaders, font, size);
         self.draw_ui(frame, shaders, textures, font, size);
@@ -282,7 +283,7 @@ impl Arena {
         }
     }
 
-    fn draw_ui(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &mut FontSystem, size: ScreenSize) {
+    fn draw_ui(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &'static TextureManager, font: &mut FontSystem, size: ScreenSize) {
         let display = frame.display();
         let width = SCREEN_SCALE * size.aspect_ratio();
         let proj_matrix = ortho(
@@ -298,6 +299,7 @@ impl Arena {
             Point3::new(0.0, 0.0, 0.0),
             Vector3::unit_y(),
         );
+        let mut batch_manager = BatchManager::new(frame, shaders);
         //Draw zoom
         if self.zoom_timer > Duration::ZERO {
             let zoom_level_text = format!("x{}", self.zoom_level);
@@ -308,50 +310,17 @@ impl Arena {
                 (self.zoom_timer.as_secs_f32() * 255.0) as u8
             };
             let (text_width, text_height) = font.width_and_height(&zoom_level_text, 10.0, display);
-            let vertex_buffer = {
-                let mut buffer = frame.vertex_pos_colour_buffer();
-                let mut stack = buffer.stack();
+            batch_manager.get_quad_colour(UniformProjView::new(proj_matrix, view_matrix), |batch| {
                 let alpha = alpha as f32 / 255.0;
                 let colour = ColourU8(31, 31, 31, (191.0 * alpha) as u8);
-                stack.push_many([
-                    VertexPosColour::new((width - text_width - 1.5, 0.5), colour),
-                    VertexPosColour::new((width - 0.5, 0.5), colour),
-                    VertexPosColour::new((width - text_width - 1.5, text_height - 0.5), colour),
-                    VertexPosColour::new((width - 0.5, text_height - 0.5), colour),
-                ]);
-                stack.finish()
-            };
-            let uniforms = UniformProjView::new(proj_matrix, view_matrix);
-            let mut draw_parameters = DrawParameters::default();
-            draw_parameters.blend = Blend::alpha_blending();
-            frame.draw(shaders.default(), vertex_buffer, NoIndices(TriangleStrip), &uniforms, &draw_parameters);
-            font.render_text(frame, &zoom_level_text, HorizontalAlignment::Right(width - 1.0), VerticalAlignment::Bottom(1.0), 10.0, ColourU8(0, 255, 0, alpha), true, proj_matrix, view_matrix);
-        }
-        //Draw char creator
-        {
-            let fill_colour = ColourHex(0xFFAAAFC3);
-            let border_colour = ColourHex(0xFF9398AC);
-            {
-                let mut buffer = frame.vertex_pos_colour_buffer();
-                let mut stack = buffer.stack();
-                // stack.push_quad(
-                //     [
-                //         VertexPosColour::new(10.0, 10.0, fill_colour),
-                //         VertexPosColour::new(-10.0, 0.0, fill_colour),
-                //         VertexPosColour::new(-10.0, -10.0, fill_colour),
-                //         VertexPosColour::new(10.0, 0.0, fill_colour),
-                //     ],
-                // );
-            }
-            let uniforms = UniformProjView::new(proj_matrix, view_matrix);
-            let mut draw_parameters = DrawParameters::default();
-            draw_parameters.blend = Blend::alpha_blending();
-            // frame.draw(shaders.default(), &self.vertex_buffer_pos_colour, NoIndices(TrianglesList), &uniforms, &draw_parameters);
+                batch.submit(InstanceQuadColour::new((text_width + 1.0, text_height - 1.0), (width - text_width - 1.5, 0.5), colour));
+            });
+            batch_manager.render_text(font, &zoom_level_text, HorizontalAlignment::Right(width - 1.0), VerticalAlignment::Bottom(1.0), 10.0, ColourU8(0, 255, 0, alpha), true, proj_matrix, view_matrix);
         }
         for c in &self.components {
             let c = c.borrow();
             if c.is_visible() {
-                c.render(frame, shaders, textures, font, proj_matrix, view_matrix);
+                c.render(&mut batch_manager, textures, font, proj_matrix, view_matrix);
             }
         }
     }
@@ -472,26 +441,17 @@ impl Component for DetectorComponent {
         }
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+    fn render(&self, batch_manager: &mut BatchManager, _textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
         if cfg!(debug_assertions) {
-            let vertex_buffer = frame.setup_colour_vertex_buffer();
-            let instance_buffer = {
-                let mut buffer = frame.instance_quad_colour_buffer();
-                let mut stack = buffer.stack();
+            batch_manager.get_quad_colour(UniformProjView::new(proj, view), |batch| {
                 let alpha = (self.get_animation() * 255.0) as u8;
-                stack.push_many([
+                batch.submit_slice(&[
                     InstanceQuadColour::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
                     InstanceQuadColour::line(LineLength::X(self.bounds.width()), 1.0, self.bounds.min_max(), ColourU8(255, 0, 0, alpha)),
                     InstanceQuadColour::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.min(), ColourU8(255, 0, 0, alpha)),
                     InstanceQuadColour::line(LineLength::Y(self.bounds.height()), 1.0, self.bounds.max_min(), ColourU8(255, 0, 0, alpha)),
                 ]);
-                stack.finish()
-            };
-            let draw_params = DrawParameters {
-                blend: Blend::alpha_blending(),
-                ..DrawParameters::default()
-            };
-            frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &draw_params);
+            });
         }
     }
 }
@@ -572,21 +532,10 @@ impl<const I: usize> Component for MovingButton<I> {
         self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), Rect::new((0.0, 0.0), size.with_scale(SCREEN_SCALE))) + animation * self.inactive_offset);
     }
 
-    fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-        let vertex_buffer = frame.setup_texture_vertex_buffer();
-        let instance_buffer = {
-            let mut buffer = frame.instance_quad_uv_buffer();
-            let mut stack = buffer.stack();
-            stack.push_many([
-                InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32),
-            ]);
-            stack.finish()
-        };
-        let draw_params = DrawParameters {
-            blend: Blend::alpha_blending(),
-            ..DrawParameters::default()
-        };
-        frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &draw_params);
+    fn render(&self, batch_manager: &mut BatchManager, textures: &'static TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+        batch_manager.get_quad_texture(UniformProjViewSampler::new(proj, view, textures.sampler()), |batch| {
+            batch.submit(InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32));
+        });
     }
 }
 
@@ -717,27 +666,13 @@ mod char_side_panel {
             }
         }
 
-        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-            let vertex_buffer = frame.setup_colour_vertex_buffer();
-            let instance_buffer = {
-                let mut buffer = frame.instance_quad_colour_buffer();
-                let mut stack = buffer.stack();
-                stack.push(InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
-                stack.finish()
-            };
-            frame.draw_indexed(
-                shaders.colour(),
-                (vertex_buffer, instance_buffer),
-                NoIndices(TriangleStrip),
-                &UniformProjView::new(proj, view),
-                &DrawParameters {
-                    blend: Blend::alpha_blending(),
-                    ..DrawParameters::default()
-                },
-            );
+        fn render(&self, batch_manager: &mut BatchManager, textures: &'static TextureManager, font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            batch_manager.get_quad_colour(UniformProjView::new(proj, view), |batch| {
+                batch.submit(InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), ColourU8(24, 24, 24, 217)));
+            });
             for c in &self.components {
                 if c.borrow().is_visible() {
-                    c.borrow().render(frame, shaders, textures, font, proj, view);
+                    c.borrow().render(batch_manager, textures, font, proj, view);
                 }
             }
         }
@@ -807,17 +742,10 @@ mod char_side_panel {
             self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), parent.bounds));
         }
 
-        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-            let vertex_buffer = frame.setup_texture_vertex_buffer();
-            let instance_buffer = {
-                let mut buffer = frame.instance_quad_uv_buffer();
-                let mut stack = buffer.stack();
-                stack.push_many([
-                    InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32),
-                ]);
-                stack.finish()
-            };
-            frame.draw_indexed(shaders.texture(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjViewSampler::new(proj, view, textures.sampler()), &DrawParameters::default());
+        fn render(&self, batch_manager: &mut BatchManager, textures: &'static TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            batch_manager.get_quad_texture(UniformProjViewSampler::new(proj, view, textures.sampler()), |batch| {
+                batch.submit(InstanceQuadUv::new(self.bounds.size(), self.bounds.pos(), self.texture as u32));
+            });
         }
     }
 
@@ -885,17 +813,10 @@ mod char_side_panel {
             self.inner.bounds.set_pos(self.anchor.get_absolute_pos(self.bounds.size(), parent.bounds));
         }
 
-        fn render(&self, frame: &mut Frame, shaders: &ShaderManager, textures: &TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
-            let vertex_buffer = frame.setup_colour_vertex_buffer();
-            let instance_buffer = {
-                let mut buffer = frame.instance_quad_colour_buffer();
-                let mut stack = buffer.stack();
-                stack.push_many([
-                    InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), self.colour),
-                ]);
-                stack.finish()
-            };
-            frame.draw_indexed(shaders.colour(), (vertex_buffer, instance_buffer), NoIndices(TriangleStrip), &UniformProjView::new(proj, view), &DrawParameters::default());
+        fn render(&self, batch_manager: &mut BatchManager, textures: &'static TextureManager, _font: &FontSystem, proj: Matrix4<f32>, view: Matrix4<f32>) {
+            batch_manager.get_quad_colour(UniformProjView::new(proj, view), |batch| {
+                batch.submit(InstanceQuadColour::new(self.bounds.size(), self.bounds.pos(), self.colour));
+            });
         }
     }
 

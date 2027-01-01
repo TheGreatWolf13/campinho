@@ -1,15 +1,15 @@
 ﻿use crate::atlas::{Layer, TextureAtlas};
 use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
-use crate::gl::shader::ShaderInstanced;
+use crate::gl::shader::{AsUniform, ShaderInstanced, Uniform};
 use crate::gl::vertex_buffer::{BufferMark, WritableVertexBufferStack};
-use crate::{if_else, impl_uniforms, mat4, vec2, vec4, Frame};
+use crate::{if_else, mat4, vec2, vec4, Frame};
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, PxScaleFont, Rect, ScaleFont};
 use glium::glutin::surface::WindowSurface;
 use glium::index::{NoIndices, PrimitiveType};
 use glium::texture::{Texture2dArray, UncompressedFloatFormat};
-use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
-use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
+use glium::uniforms::{EmptyUniforms, Sampler};
+use glium::{implement_vertex, uniform, Blend, Display, DrawParameters, GlObject};
 use log::{error, warn};
 use nohash_hasher::BuildNoHashHasher;
 use sdfer::esdt::Params;
@@ -319,18 +319,30 @@ impl<'font_system, 'frame, 'display, C: Colour::Trait, P: Into<mat4!(f32)>, V: I
     }
 }
 
-pub struct GlyphUniform<'sampler>(UniformsStorage<'static, bool, UniformsStorage<'static, Sampler<'sampler, Texture2dArray>, UniformsStorage<'static, vec4!(f32), UniformsStorage<'static, mat4!(f32), UniformsStorage<'static, mat4!(f32), EmptyUniforms>>>>>);
+pub struct GlyphUniform<'sampler>(mat4!(f32), mat4!(f32), vec4!(f32), bool, Sampler<'sampler, Texture2dArray>);
 
 impl<'sampler> GlyphUniform<'sampler> {
     pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), colour: impl Colour::Trait, sampler: Sampler<'sampler, Texture2dArray>, has_outline: bool) -> Self {
-        Self(uniform! {
-            proj: proj.into(),
-            view: view.into(),
-            colour: [colour.r(), colour.g(), colour.b(), colour.a()],
-            tex: sampler,
-            has_outline: has_outline,
-        })
+        Self(proj.into(), view.into(), [colour.r(), colour.g(), colour.b(), colour.a()], has_outline, sampler)
     }
 }
 
-impl_uniforms!(GlyphUniform<'_>);
+impl<'sampler> AsUniform for GlyphUniform<'sampler> {
+    type Output = Uniform<Sampler<'sampler, Texture2dArray>, Uniform<bool, Uniform<vec4!(f32), Uniform<mat4!(f32), Uniform<mat4!(f32), EmptyUniforms>>>>>;
+
+    fn as_uniform(&self) -> Self::Output {
+        uniform! {
+            proj: self.0,
+            view: self.1,
+            colour: self.2,
+            has_outline: self.3,
+            tex: self.4,
+        }
+    }
+}
+
+impl PartialEq for GlyphUniform<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2 == other.2 && self.3 == other.3 && self.4.0.get_id() == other.4.0.get_id() && self.4.1 == other.4.1
+    }
+}

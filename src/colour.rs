@@ -1,7 +1,7 @@
 ﻿use crate::gl::frame::Frame;
-use crate::gl::shader::{Shader, Uniform};
+use crate::gl::shader::{AsUniform, Shader, Uniform};
 use crate::gl::vertex_buffer::VertexPos;
-use crate::{impl_uniforms, mat4, vec2};
+use crate::{mat4, vec2};
 use glium::glutin::surface::WindowSurface;
 use glium::index::NoIndices;
 use glium::index::PrimitiveType::TriangleStrip;
@@ -209,21 +209,28 @@ impl ColourManager {
     }
 }
 
-struct ColourWheelUniform(Uniform<f32, Uniform<f32, Uniform<[f32; 2], Uniform<[[f32; 4]; 4], Uniform<[[f32; 4]; 4], EmptyUniforms>>>>>);
+#[derive(PartialEq)]
+struct ColourWheelUniform(mat4!(f32), mat4!(f32), vec2!(f32), f32, f32);
 
 impl ColourWheelUniform {
     pub fn new(proj: mat4!(impl f32), view: mat4!(impl f32), centre: vec2!(impl f32), radius: f32, value: f32) -> Self {
-        Self(uniform! {
-            proj: proj.into(),
-            view: view.into(),
-            centre: centre.into(),
-            radius: radius,
-            value: value
-        })
+        Self(proj.into(), view.into(), centre.into(), radius, value)
     }
 }
 
-impl_uniforms!(ColourWheelUniform);
+impl AsUniform for ColourWheelUniform {
+    type Output = Uniform<f32, Uniform<f32, Uniform<[f32; 2], Uniform<[[f32; 4]; 4], Uniform<[[f32; 4]; 4], EmptyUniforms>>>>>;
+
+    fn as_uniform(&self) -> Self::Output {
+        uniform! {
+            proj: self.0,
+            view: self.1,
+            centre: self.2,
+            radius: self.3,
+            value: self.4
+        }
+    }
+}
 
 seq!(N in 0..12 {
     pub const RAINBOW_ROW: [ColourU8; 12] = [

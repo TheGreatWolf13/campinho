@@ -181,8 +181,8 @@ impl<T: Vertex> VertexBuffer<T> {
     }
 }
 
-impl<'a, 'b, T: Vertex> WritableVertexBuffer<'a, 'b, T> {
-    pub fn stack(&mut self) -> WritableVertexBufferStack<'_, T> {
+impl<'buffer, 'display, T: Vertex> WritableVertexBuffer<'buffer, 'display, T> {
+    pub fn stack(&'_ mut self) -> WritableVertexBufferStack<'_, T> {
         self.inner.used = 0;
         WritableVertexBufferStack {
             inner: self.inner.inner.map_write(),
@@ -226,6 +226,12 @@ impl<'a, T: Vertex> WritableVertexBufferStack<'a, T> {
     pub fn push_many<const N: usize>(&mut self, v: [T; N]) {
         for t in v {
             self.push(t);
+        }
+    }
+
+    pub fn push_slice(&mut self, v: &[T]) {
+        for t in v {
+            self.push(*t);
         }
     }
 

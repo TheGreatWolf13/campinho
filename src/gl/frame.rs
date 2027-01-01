@@ -1,7 +1,7 @@
 ﻿use crate::colour::Colour;
 use crate::font::GlyphVertex;
 use crate::font::InstanceGlyph;
-use crate::gl::shader::{Shader, ShaderInstanced};
+use crate::gl::shader::{AsUniform, Shader, ShaderInstanced};
 use crate::gl::vertex_buffer::InstanceQuadUv;
 use crate::gl::vertex_buffer::VertexPos;
 use crate::gl::vertex_buffer::VertexPosUv;
@@ -11,7 +11,6 @@ use crate::seq_literal;
 use crate::VertexPosColour;
 use glium::glutin::surface::WindowSurface;
 use glium::index::IndicesSource;
-use glium::uniforms::Uniforms;
 use glium::vertex::VertexBufferSlice;
 use glium::{Display, DrawParameters, Surface, Vertex};
 use std::mem::ManuallyDrop;
@@ -52,17 +51,17 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
     }
 
     #[allow(private_bounds)]
-    pub fn draw<'a, V: Vertex, U: Uniforms>(&mut self, shader: &Shader<V, U>, vertex_buffer: BufferMark<V>, index_buffer: impl Into<IndicesSource<'a>>, uniforms: &U, draw_parameters: &DrawParameters<'_>)
+    pub fn draw<'a, V: Vertex, U: AsUniform>(&mut self, shader: &Shader<V, U>, vertex_buffer: BufferMark<V>, index_buffer: impl Into<IndicesSource<'a>>, uniforms: &U, draw_parameters: &DrawParameters<'_>)
     where
         BufferHolder: GetBuffer<V>,
     {
         drop(vertex_buffer);
-        self.frame.draw(self.buffer_holder.get_buffer().slice(), index_buffer, &shader.program, uniforms, draw_parameters).unwrap();
+        self.frame.draw(self.buffer_holder.get_buffer().slice(), index_buffer, &shader.program, &uniforms.as_uniform(), draw_parameters).unwrap();
         self.draw_calls += 1;
     }
 
     #[allow(private_bounds)]
-    pub fn draw_indexed<'a, V: Vertex, I: Vertex, U: Uniforms>(&mut self, shader: &ShaderInstanced<V, I, U>, buffers: (BufferMark<V>, BufferMark<I>), index_buffer: impl Into<IndicesSource<'a>>, uniforms: &U, draw_parameters: &DrawParameters<'_>)
+    pub fn draw_indexed<'a, V: Vertex, I: Vertex, U: AsUniform>(&mut self, shader: &ShaderInstanced<V, I, U>, buffers: (BufferMark<V>, BufferMark<I>), index_buffer: impl Into<IndicesSource<'a>>, uniforms: &U, draw_parameters: &DrawParameters<'_>)
     where
         BufferHolder: GetBuffer<V>,
         BufferHolder: GetBuffer<I>,
@@ -70,7 +69,7 @@ impl<'display, 'buffer> Frame<'display, 'buffer> {
         drop(buffers);
         let vertex_buffer: VertexBufferSlice<'_, V> = self.buffer_holder.get_buffer().slice();
         let instance_buffer: VertexBufferSlice<'_, I> = self.buffer_holder.get_buffer().slice();
-        self.frame.draw((vertex_buffer, instance_buffer.per_instance().unwrap()), index_buffer, &shader.program, uniforms, draw_parameters).unwrap();
+        self.frame.draw((vertex_buffer, instance_buffer.per_instance().unwrap()), index_buffer, &shader.program, &uniforms.as_uniform(), draw_parameters).unwrap();
         self.draw_calls += 1;
     }
 
