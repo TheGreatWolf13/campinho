@@ -15,6 +15,18 @@ pub struct TextureAtlas {
     used: u32,
 }
 
+pub struct Layer {
+    layer: u32,
+    width: u32,
+    height: u32,
+}
+
+impl Layer {
+    pub fn get_id(&self) -> u32 {
+        self.layer
+    }
+}
+
 impl TextureAtlas {
     pub fn new(display: &Display<WindowSurface>, format: UncompressedFloatFormat, width: u32, height: u32, capacity: u32) -> Self {
         Self {
@@ -27,7 +39,7 @@ impl TextureAtlas {
         }
     }
 
-    pub fn store_texture(&mut self, display: &Display<WindowSurface>, pixels: &[impl PixelValue], width: u32, height: u32) -> u32 {
+    pub fn promise_texture(&mut self, display: &Display<WindowSurface>, width: u32, height: u32) -> Layer {
         if self.used >= self.capacity {
             debug!("Resized atlas capacity from {} to {}", self.capacity, self.capacity * 2);
             self.recreate(display, self.width, self.height, self.capacity * 2);
@@ -40,16 +52,30 @@ impl TextureAtlas {
             debug!("Resized atlas height from {} to {}", self.height, self.height * 2);
             self.recreate(display, self.width, self.height * 2, self.capacity);
         }
+        let layer = self.used;
+        self.used += 1;
+        Layer {
+            layer,
+            width,
+            height,
+        }
+    }
+
+    pub fn write_promised_texture(&mut self, display: &Display<WindowSurface>, pixels: &[impl PixelValue], layer: Layer) {
         let pixel_buffer = PixelBuffer::new_empty(display, pixels.len());
         pixel_buffer.write(&pixels);
-        let layer = self.used;
         let mipmap = self.array.mipmap(0).unwrap();
-        mipmap.raw_upload_from_pixel_buffer(pixel_buffer.as_slice(), 0..width, 0..height, layer..layer + 1);
-        self.used += 1;
+        mipmap.raw_upload_from_pixel_buffer(pixel_buffer.as_slice(), 0..layer.width, 0..layer.height, layer.layer..layer.layer + 1);
         unsafe {
             self.array.generate_mipmaps();
         }
-        layer
+    }
+
+    pub fn store_texture(&mut self, display: &Display<WindowSurface>, pixels: &[impl PixelValue], width: u32, height: u32) -> u32 {
+        let layer = self.promise_texture(display, width, height);
+        let layer_id = layer.layer;
+        self.write_promised_texture(display, pixels, layer);
+        layer_id
     }
 
     pub fn sampler(&'_ self) -> Sampler<'_, Texture2dArray> {

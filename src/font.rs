@@ -1,4 +1,4 @@
-﻿use crate::atlas::TextureAtlas;
+﻿use crate::atlas::{Layer, TextureAtlas};
 use crate::colour::Colour;
 use crate::font::BakedGlyph::{Empty, Glyph};
 use crate::gl::shader::ShaderInstanced;
@@ -10,12 +10,15 @@ use glium::index::{NoIndices, PrimitiveType};
 use glium::texture::{Texture2dArray, UncompressedFloatFormat};
 use glium::uniforms::{EmptyUniforms, Sampler, UniformsStorage};
 use glium::{implement_vertex, uniform, Blend, Display, DrawParameters};
-use log::{info, warn};
+use log::{error, warn};
 use nohash_hasher::BuildNoHashHasher;
 use sdfer::esdt::Params;
 use sdfer::{Image2d, Unorm8};
 use std::collections::HashMap;
 use std::ops::Index;
+use std::sync::mpsc;
+use std::sync::mpsc::{Receiver, Sender};
+use std::thread;
 
 const SCALE: f32 = 1024.0;
 const GLYPH_BORDER: f32 = 128.0;
@@ -26,6 +29,8 @@ pub struct FontSystem {
     glyph_ids_and_advances: HashMap<u32, (GlyphId, f32), BuildNoHashHasher<u32>>,
     atlas: TextureAtlas,
     glyphs: Vec<Option<BakedGlyph>>,
+    ready_glyphs: Receiver<(Layer, Vec<(u8, u8)>)>,
+    send_handle: Sender<(Layer, Vec<(u8, u8)>)>,
 }
 
 #[derive(Copy, Clone)]
@@ -95,12 +100,15 @@ impl FontSystem {
             "#;
             ShaderInstanced::new(display, vs, fs)
         };
+        let (sender, receiver) = mpsc::channel();
         Self {
             glyphs,
             atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8U8, 256, 256, 8),
             glyph_shader,
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
             glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
+            ready_glyphs: receiver,
+            send_handle: sender,
         }
     }
 
@@ -126,6 +134,14 @@ impl FontSystem {
     }
 
     fn bake_glyphs(&mut self, text: &str, display: &Display<WindowSurface>) -> f32 {
+        match self.ready_glyphs.try_recv() {
+            Ok((layer, pixels)) => {
+                self.atlas.write_promised_texture(display, &pixels, layer);
+            }
+            _ => {
+                //Do nothing
+            }
+        }
         let mut x_span = 0.0;
         for c in text.chars() {
             let (id, advance) = *self.glyph_ids_and_advances.entry(c as u32).or_insert_with_key(|c| {
@@ -141,27 +157,40 @@ impl FontSystem {
                     let bounds = glyph.px_bounds();
                     let w = (bounds.width() + GLYPH_BORDER) as usize;
                     let h = (bounds.height() + GLYPH_BORDER) as usize;
-                    let mut pixels = vec![0u8; w * h];
-                    glyph.draw(|x, y, coverage| {
-                        let px = (y as usize + (GLYPH_BORDER / 2.0) as usize) * w + (x as usize + (GLYPH_BORDER / 2.0) as usize);
-                        pixels[px] = (coverage * 255.0) as u8;
-                    });
-                    let other_pixels = pixels.iter().map(|x| Unorm8::from_bits(*x)).collect::<Vec<_>>();
-                    let mut image2d = Image2d::from_storage(w, h, other_pixels);
-                    let mut params = Params::default();
-                    params.radius = GLYPH_BORDER / 2.0;
-                    let sdf = sdfer::esdt::glyph_to_sdf(&mut image2d, params, None);
-                    let image = sdf.0;
-                    let mut pixels_and_distance = vec![(0u8, 0u8); pixels.len()];
-                    for x in 0..w {
-                        for y in 0..h {
-                            let x1 = image.index((x, y)).to_bits();
-                            pixels_and_distance[x + y * w].0 = pixels[x + y * w];
-                            pixels_and_distance[x + y * w].1 = if_else!(x1 > 0 => 255 ; 0);
+                    let layer = self.atlas.promise_texture(display, w as u32, h as u32);
+                    let layer_id = layer.get_id();
+                    let sender = self.send_handle.clone();
+                    thread::spawn(move || {
+                        let mut pixels = vec![0u8; w * h];
+                        glyph.draw(|x, y, coverage| {
+                            let px = (y as usize + (GLYPH_BORDER / 2.0) as usize) * w + (x as usize + (GLYPH_BORDER / 2.0) as usize);
+                            pixels[px] = (coverage * 255.0) as u8;
+                        });
+                        let sdf = {
+                            let mut image = Image2d::from_storage(w, h, pixels.iter().map(|x| Unorm8::from_bits(*x)).collect::<Vec<_>>());
+                            let params = Params {
+                                radius: GLYPH_BORDER / 2.0,
+                                solidify: false,
+                                pad: 0,
+                                preprocess: true,
+                                ..Params::default()
+                            };
+                            let sdf = sdfer::esdt::glyph_to_sdf(&mut image, params, None);
+                            sdf.0
+                        };
+                        let mut pixels_and_distance = vec![(0u8, 0u8); pixels.len()];
+                        for x in 0..w {
+                            for y in 0..h {
+                                let x1 = sdf.index((x, y)).to_bits();
+                                pixels_and_distance[x + y * w].0 = pixels[x + y * w];
+                                pixels_and_distance[x + y * w].1 = if_else!(x1 > 0 => 255 ; 0);
+                            }
                         }
-                    }
-                    let layer = self.atlas.store_texture(display, &pixels_and_distance, w as u32, h as u32);
-                    Glyph(layer, bounds)
+                        if let Err(e) = sender.send((layer, pixels_and_distance)) {
+                            error!("Error while sending glyph to Main Thread: {e}");
+                        }
+                    });
+                    Glyph(layer_id, bounds)
                 } //
                 else {
                     if c != ' ' {
