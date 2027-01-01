@@ -107,7 +107,7 @@ impl FontSystem {
         let (sender, receiver) = mpsc::channel();
         Self {
             glyphs,
-            atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8U8, 256, 256, 8),
+            atlas: TextureAtlas::new(display, UncompressedFloatFormat::U8U8, 1024, 1024, 32),
             glyph_shader,
             font: FontVec::try_from_vec(Vec::from(include_bytes!("../res/JetBrainsMono-Regular.ttf"))).unwrap().into_scaled(PxScale::from(SCALE)),
             glyph_ids_and_advances: HashMap::with_hasher(BuildNoHashHasher::new()),
